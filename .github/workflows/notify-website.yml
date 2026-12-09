@@ -1,0 +1,43 @@
+# Tells the website that the calling repo released, so it regenerates that provider's pages.
+#
+# Language-agnostic: the site reads the language from the repo name suffix (`-ts`, ...) and
+# downloads what it needs from the releases named in `tags`.
+
+name: Notify the website
+
+on:
+  workflow_call:
+    inputs:
+      tags:
+        description: JSON array of the release tags to document, e.g. ["time-v1.2.0"].
+        required: true
+        type: string
+      website:
+        description: Repository that receives the event.
+        required: false
+        type: string
+        default: solidora/solidora.github.io
+    secrets:
+      token:
+        description: Token allowed to send repository_dispatch to the website repo (Contents read and write on it).
+        required: true
+
+permissions: {}
+
+jobs:
+  notify:
+    if: inputs.tags != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send notify-release to ${{ inputs.website }}
+        env:
+          GH_TOKEN: ${{ secrets.token }}
+          WEBSITE: ${{ inputs.website }}
+          TAGS: ${{ inputs.tags }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          jq -n --arg repo "$REPO" --argjson tags "$TAGS" \
+            '{event_type: "notify-release", client_payload: {repo: $repo, tags: $tags}}' \
+            | gh api "repos/$WEBSITE/dispatches" --input -
+          echo "Sent notify-release for $REPO: $TAGS"
