@@ -1,0 +1,29 @@
+# Fails a pull request that adds a dependency with a known advisory.
+#
+# Scoped to the diff: advisories already in build tooling never reach a published package
+# (providers have no runtime dependencies), so gating on the whole tree would mean a permanently
+# red check or an ignore list to maintain. `bun audit` keeps those visible without blocking.
+# Needs the dependency graph enabled on the calling repo.
+
+name: Dependency review (TypeScript)
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Audit the whole tree (report only)
+        continue-on-error: true
+        run: bun audit
+
+      - name: Review dependencies this pull request adds
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
