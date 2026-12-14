@@ -1,0 +1,11 @@
+name: Workspace conventions
+description: >-
+  Checks the metadata of every package under packages/ that nothing else checks: the solidora
+  runtime floors, release registration, README badges, test type-checking, keywords and the
+  peer ranges packages declare on each other. Reports every violation, then fails if any.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: node "$GITHUB_ACTION_PATH/check.mjs"
