@@ -1,0 +1,38 @@
+name: Update badge
+description: >-
+  Writes a shields.io endpoint badge into a gist, on pushes to main only.
+  Each repo passes its own file name, so badges from several repos can share one gist.
+
+inputs:
+  label:
+    description: Badge label, e.g. "tests".
+    required: true
+  message:
+    description: Badge value.
+    required: true
+  color:
+    description: Badge colour, e.g. brightgreen.
+    required: false
+    default: blue
+  filename:
+    description: JSON file in the gist, e.g. time-ts-tests-count-badge.json.
+    required: true
+  gist-id:
+    description: Gist holding the badge files.
+    required: true
+  token:
+    description: Token allowed to write the gist (gist scope).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: schneegans/dynamic-badges-action@28b0fa8bdeb46170ac397105ece0c1fe58f68910 # v1.9.0
+      with:
+        auth: ${{ inputs.token }}
+        gistID: ${{ inputs.gist-id }}
+        filename: ${{ inputs.filename }}
+        label: ${{ inputs.label }}
+        message: ${{ inputs.message }}
+        color: ${{ inputs.color }}
