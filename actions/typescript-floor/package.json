@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Locked TypeScript floor compiler for the typescript-floor action. Dependabot bumps patches only.",
+  "devDependencies": {
+    "typescript": "5.2.2"
+  }
+}
