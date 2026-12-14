@@ -27,6 +27,21 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Log badge value
+      shell: bash
+      env:
+        FILENAME: ${{ inputs.filename }}
+        LABEL: ${{ inputs.label }}
+        MESSAGE: ${{ inputs.message }}
+        COLOR: ${{ inputs.color }}
+        WRITES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      run: |
+        if [ "$WRITES" = "true" ]; then
+          echo "Updating $FILENAME: $LABEL = $MESSAGE ($COLOR)"
+        else
+          echo "Not updating $FILENAME outside main pushes: $LABEL = $MESSAGE ($COLOR)"
+        fi
+
     - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       uses: schneegans/dynamic-badges-action@28b0fa8bdeb46170ac397105ece0c1fe58f68910 # v1.9.0
       with:

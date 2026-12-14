@@ -1,0 +1,55 @@
+name: Tests count badge
+description: >-
+  Reads the number of tests from a JUnit XML report and writes it as a badge
+  into a gist, on pushes to main only.
+
+inputs:
+  report:
+    description: JUnit XML report holding the test count in its root testsuites element.
+    required: false
+    default: test-report.junit.xml
+  badge-prefix:
+    description: Prefix of the badge file, written as <prefix>-tests-count-badge.json.
+    required: true
+  gist-id:
+    description: Gist holding the badge files.
+    required: true
+  gist-token:
+    description: Token allowed to write the gist (gist scope).
+    required: true
+
+outputs:
+  count:
+    description: Number of tests in the report.
+    value: ${{ steps.extract.outputs.count }}
+
+runs:
+  using: composite
+  steps:
+    - name: Extract tests count
+      id: extract
+      shell: bash
+      env:
+        REPORT: ${{ inputs.report }}
+      run: |
+        if [ ! -f "$REPORT" ]; then
+          echo "::error::JUnit report $REPORT not found"
+          exit 1
+        fi
+        COUNT=$(grep -m1 '<testsuites' "$REPORT" | grep -oP '\btests="\K[0-9]+' || true)
+        if [ -z "$COUNT" ]; then
+          echo "::error::No tests count found in $REPORT"
+          exit 1
+        fi
+        echo "Tests count: $COUNT (from $REPORT)"
+        echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+
+    - name: Update tests count badge
+      uses: $/actions/update-badge
+      with:
+        label: tests
+        message: ${{ steps.extract.outputs.count }}
+        color: brightgreen
+        filename: ${{ inputs.badge-prefix }}-tests-count-badge.json
+        gist-id: ${{ inputs.gist-id }}
+        token: ${{ inputs.gist-token }}
