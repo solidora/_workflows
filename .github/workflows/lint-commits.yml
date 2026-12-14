@@ -1,0 +1,82 @@
+# Branch name and Conventional Commits checks, for any repo.
+#
+# The rules live here, not in the caller: the branch pattern below, and commitlint with
+# @commitlint/config-conventional, installed at the pinned versions into a scratch folder.
+# Callers need no config file and no devDependency for it.
+#
+# Lints the branch a push lands on, the PR's commits and its future squash commit message, or
+# the commits a push landed.
+
+name: Lint branch and commits
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  # <type>/<description> (conventionalbranch.org); ai and dependabot are the automated
+  # contributors; release-please opens its own branches.
+  BRANCH_PATTERN: ^(main|release-please--branches--.+|(ai|bugfix|chore|ci|dependabot|docs|feat|feature|fix|hotfix|perf|release|refactor|test)/.+)$
+  COMMITLINT: "@commitlint/cli@21.3.0 @commitlint/config-conventional@21.3.0"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lint branch name
+        if: github.event_name == 'push'
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if ! [[ "$BRANCH" =~ $BRANCH_PATTERN ]]; then
+            echo "::error::Branch name must be main, a release-please branch, or <type>/<description> (ai, bugfix, chore, ci, dependabot, docs, feat, feature, fix, hotfix, perf, release, refactor, test) - see conventionalbranch.org"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Install commitlint
+        run: |
+          dir="$RUNNER_TEMP/commitlint"
+          mkdir -p "$dir"
+          cd "$dir"
+          echo '{"private": true}' > package.json
+          # shellcheck disable=SC2086
+          npm install --save-exact --no-audit --no-fund --ignore-scripts $COMMITLINT
+          echo 'export default { extends: ["@commitlint/config-conventional"] };' > commitlint.config.mjs
+          echo "$dir/node_modules/.bin" >> "$GITHUB_PATH"
+          echo "COMMITLINT_CONFIG=$dir/commitlint.config.mjs" >> "$GITHUB_ENV"
+
+      # Dependabot keeps editing a PR body after the PR is merged, and `edited` re-runs this
+      # workflow. By then the head branch is gone, so the base..head range no longer resolves
+      # and commitlint dies on a PR that merged cleanly. Only lint a PR that is still open.
+      - name: Lint commits (pull request range)
+        if: github.event_name == 'pull_request' && github.event.pull_request.state == 'open'
+        run: commitlint --config "$COMMITLINT_CONFIG" --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
+
+      # A squash-merge uses the PR title as the final commit message on main - release-please reads that message to classify the change.
+      # Lint it too, with the same rules, so a non-conventional title can't slip through and silently drop out of the changelog.
+      # GitHub appends " (#<number>)" to that squash header, so lint the exact string it will produce: a title sitting just under
+      # commitlint's 100-character header limit passes on its own, then breaks the limit on main once the suffix is added.
+      - name: Lint PR title (squash-merge commit message)
+        if: github.event_name == 'pull_request' && github.event.pull_request.state == 'open'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: echo "$PR_TITLE (#$PR_NUMBER)" | commitlint --config "$COMMITLINT_CONFIG" --verbose
+
+      # Direct pushes bypass PR review entirely.
+      # This step re-validates, server-side, whichever commits actually landed by this push
+      - name: Lint commits (pushed range)
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' && github.event.forced == false
+        run: commitlint --config "$COMMITLINT_CONFIG" --from ${{ github.event.before }} --to ${{ github.sha }} --verbose
+
+      # No reliable prior ref to diff against, either because the branch was just created or because this was a force-push.
+      # In both cases, lint the single tip commit instead of skipping validation entirely.
+      - name: Lint commit (new branch or force-push, no reliable prior ref)
+        if: github.event_name == 'push' && (github.event.before == '0000000000000000000000000000000000000000' || github.event.forced == true)
+        run: git log -1 --format=%B ${{ github.sha }} | commitlint --config "$COMMITLINT_CONFIG" --verbose
