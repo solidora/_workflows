@@ -1,0 +1,36 @@
+name: Upload to Codecov
+description: >-
+  Uploads coverage and test results to Codecov over OIDC, on pushes to main only.
+  The calling job needs `id-token: write`. Call it with `if: ${{ !cancelled() }}` so test
+  results still go up when tests fail; coverage only goes up when the job succeeded.
+
+inputs:
+  job-status:
+    description: Pass `${{ job.status }}`.
+    required: true
+  coverage:
+    description: Coverage report.
+    required: false
+    default: coverage/lcov.info
+  test-results:
+    description: JUnit test report.
+    required: false
+    default: test-report.junit.xml
+
+runs:
+  using: composite
+  steps:
+    - name: Upload coverage to Codecov
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.job-status == 'success'
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+      with:
+        use_oidc: true
+        files: ${{ inputs.coverage }}
+
+    - name: Upload test results to Codecov
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+      with:
+        use_oidc: true
+        files: ${{ inputs.test-results }}
+        report_type: test_results
