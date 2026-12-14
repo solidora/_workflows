@@ -1,0 +1,25 @@
+# Everything the shared workflows depend on gets bumped from here:
+# - actions pinned in .github/workflows/ and in the composite actions under actions/;
+# - npm tools each composite action installs from its own lockfile (actions/<name>/).
+# A new tool goes in its own actions/setup-<tool>/ with a package.json and lockfile, and is
+# picked up by the globs below without touching this file.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directories:
+      - "/"
+      - "/actions/*"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: "npm"
+    directories:
+      - "/actions/*"
+    schedule:
+      interval: "weekly"
+    groups:
+      tools:
+        patterns: ["*"]

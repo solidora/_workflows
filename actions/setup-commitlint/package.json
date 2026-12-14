@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "Locked commitlint for lint-commits.yml. Dependabot bumps it.",
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0"
+  }
+}

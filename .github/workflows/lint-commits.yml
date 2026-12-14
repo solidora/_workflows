@@ -1,8 +1,8 @@
 # Branch name and Conventional Commits checks, for any repo.
 #
 # The rules live here, not in the caller: the branch pattern below, and commitlint with
-# @commitlint/config-conventional, installed at the pinned versions into a scratch folder.
-# Callers need no config file and no devDependency for it.
+# @commitlint/config-conventional from actions/setup-commitlint, whose lockfile Dependabot
+# keeps current. Callers need no config file and no devDependency for it.
 #
 # Lints the branch a push lands on, the PR's commits and its future squash commit message, or
 # the commits a push landed.
@@ -19,7 +19,6 @@ env:
   # <type>/<description> (conventionalbranch.org); ai and dependabot are the automated
   # contributors; release-please opens its own branches.
   BRANCH_PATTERN: ^(main|release-please--branches--.+|(ai|bugfix|chore|ci|dependabot|docs|feat|feature|fix|hotfix|perf|release|refactor|test)/.+)$
-  COMMITLINT: "@commitlint/cli@21.3.0 @commitlint/config-conventional@21.3.0"
 
 jobs:
   lint:
@@ -39,17 +38,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install commitlint
-        run: |
-          dir="$RUNNER_TEMP/commitlint"
-          mkdir -p "$dir"
-          cd "$dir"
-          echo '{"private": true}' > package.json
-          # shellcheck disable=SC2086
-          npm install --save-exact --no-audit --no-fund --ignore-scripts $COMMITLINT
-          echo 'export default { extends: ["@commitlint/config-conventional"] };' > commitlint.config.mjs
-          echo "$dir/node_modules/.bin" >> "$GITHUB_PATH"
-          echo "COMMITLINT_CONFIG=$dir/commitlint.config.mjs" >> "$GITHUB_ENV"
+      # `$/` is this repository at the commit being run, so the caller's pin covers the action too.
+      - uses: $/actions/setup-commitlint
 
       # Dependabot keeps editing a PR body after the PR is merged, and `edited` re-runs this
       # workflow. By then the head branch is gone, so the base..head range no longer resolves

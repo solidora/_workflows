@@ -1,0 +1,11 @@
+name: Set up commitlint
+description: Installs commitlint from this action's lockfile, puts it on PATH and exports COMMITLINT_CONFIG.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        npm ci --prefix "$GITHUB_ACTION_PATH" --ignore-scripts --no-audit --no-fund
+        echo "$GITHUB_ACTION_PATH/node_modules/.bin" >> "$GITHUB_PATH"
+        echo "COMMITLINT_CONFIG=$GITHUB_ACTION_PATH/commitlint.config.mjs" >> "$GITHUB_ENV"
