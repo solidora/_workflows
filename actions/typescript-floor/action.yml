@@ -1,0 +1,28 @@
+name: TypeScript floor
+description: >-
+  Type-checks tsconfig projects with the oldest TypeScript the packages support, installed from
+  this action's lockfile, so callers need no old compiler in their devDependencies.
+
+inputs:
+  projects:
+    description: One tsconfig path per line, relative to the working directory, each checked with tsc -p.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PROJECTS: ${{ inputs.projects }}
+      run: |
+        npm ci --prefix "$GITHUB_ACTION_PATH" --ignore-scripts --no-audit --no-fund
+        tsc="$GITHUB_ACTION_PATH/node_modules/typescript/bin/tsc"
+        echo "Floor compiler: $(node "$tsc" --version)"
+        status=0
+        while IFS= read -r project; do
+          [ -z "$project" ] && continue
+          echo "::group::tsc -p $project"
+          node "$tsc" -p "$project" || { echo "::error::TypeScript floor check failed for $project"; status=1; }
+          echo "::endgroup::"
+        done <<< "$PROJECTS"
+        exit "$status"

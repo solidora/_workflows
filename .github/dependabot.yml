@@ -20,6 +20,10 @@ updates:
       - "/actions/*"
     schedule:
       interval: "weekly"
+    ignore:
+      # The typescript-floor compiler is the oldest supported TypeScript: only patches, never newer floors.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       tools:
         patterns: ["*"]
