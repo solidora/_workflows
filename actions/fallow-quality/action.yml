@@ -45,8 +45,11 @@ runs:
         path: |
           .fallow/mutation/results.json
           .fallow/mutation/dry-runs.json
-        key: fallow-mutation-${{ github.sha }}
-        restore-keys: fallow-mutation-
+        key: mutation-results-${{ github.sha }}
+        # TEMPORARY: fallow-mutation- is the old prefix, kept until those entries expire.
+        restore-keys: |
+          mutation-results-
+          fallow-mutation-
 
     # Before any upload or bench step: fallow refuses a worktree with untracked files.
     - if: inputs.run-mutation == 'true'
@@ -55,6 +58,7 @@ runs:
 
     # Only main writes the mutation cache: a pull_request cache is scoped to its merge ref,
     # so nothing else could read it. Caches are immutable, hence one key per commit.
+    # .github/workflows/cache-keepalive.yml restores the same prefix and paths: keep them in sync.
     - name: Save mutation results
       if: ${{ !cancelled() && inputs.run-mutation == 'true' && github.ref == 'refs/heads/main' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -62,7 +66,7 @@ runs:
         path: |
           .fallow/mutation/results.json
           .fallow/mutation/dry-runs.json
-        key: fallow-mutation-${{ github.sha }}
+        key: mutation-results-${{ github.sha }}
 
     - name: Extract mutation score
       id: mutation-score

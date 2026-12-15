@@ -1,0 +1,32 @@
+# Keeps the caches the shared actions write from expiring, for any repo.
+#
+# GitHub removes a cache entry after 7 days without access, and a restore counts as access.
+# Restoring the newest entry of each shared cache resets that clock, so a quiet week does not
+# throw away work. A cache a repo never wrote just misses. Callers run this on a schedule: a
+# reusable workflow cannot schedule itself.
+
+name: Keep caches alive
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      # Same prefix and paths as actions/fallow-quality: a restore only hits entries saved with
+      # identical paths. The exact key never exists, so the prefix picks the newest main entry.
+      - name: Keep mutation results alive
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .fallow/mutation/results.json
+            .fallow/mutation/dry-runs.json
+          key: mutation-results-keepalive
+          # TEMPORARY: fallow-mutation- is the old prefix, kept until those entries expire.
+          restore-keys: |
+            mutation-results-
+            fallow-mutation-
