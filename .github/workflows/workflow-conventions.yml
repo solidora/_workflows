@@ -1,0 +1,22 @@
+# How a repository's workflows name and pin what they take from the shared solidora
+# repositories, for any repo. See actions/workflow-conventions for the rules.
+#
+# A reusable workflow rather than only the action, so the caller's job is itself shared and
+# reads "[solidora/_workflows] ..." in the checks list like the other shared jobs.
+
+name: Check workflow conventions
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Check workflow conventions
+        uses: $/actions/workflow-conventions
