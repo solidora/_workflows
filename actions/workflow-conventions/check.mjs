@@ -27,6 +27,7 @@ const canonical = {
   "tests-count-badge": "Update the tests count badge",
   "release-context": "Detect the release context",
   "issue-lifecycle": "Track issues through releases",
+  "setup-ts": "Set up the TypeScript toolchain",
 };
 
 const dir = join(".github", "workflows");
