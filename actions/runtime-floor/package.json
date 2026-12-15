@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Pinned tools of the runtime-floor action, bumped by Dependabot.",
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
