@@ -25,6 +25,8 @@ const canonical = {
   "fallow-quality": "Analyze code quality (fallow)",
   "upload-codecov": "Upload coverage to Codecov",
   "tests-count-badge": "Update the tests count badge",
+  "release-context": "Detect the release context",
+  "issue-lifecycle": "Track issues through releases",
 };
 
 const dir = join(".github", "workflows");

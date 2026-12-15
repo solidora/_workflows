@@ -1,0 +1,27 @@
+# Closes the awaiting-release issues whose packages were all released, for any repository that
+# releases with release-please. Callers run it after publishing, with the released package paths.
+# See actions/issue-lifecycle.
+
+name: Close released issues
+
+on:
+  workflow_call:
+    inputs:
+      paths:
+        description: JSON array of the released package paths, e.g. ["packages/core"].
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  close:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close released issues
+        uses: $/actions/issue-lifecycle
+        with:
+          mode: close
+          paths: ${{ inputs.paths }}
