@@ -1,0 +1,86 @@
+name: Runtime floor
+description: >-
+  Smoke-tests the built packages on the oldest Node, Bun and Deno their engines field supports.
+  The steps of the ts-runtime-floor.yml reusable workflow: prepare builds a consumer project from
+  the packed packages and the e2e smoke scenarios, cell runs them on one runtime and code kind,
+  report sums the cells up.
+
+inputs:
+  step:
+    description: prepare, cell or report.
+    required: true
+  consumer:
+    description: The consumer project folder (cell), or where prepare builds it.
+    required: false
+    default: ""
+  runtime:
+    description: node, bun or deno (cell).
+    required: false
+    default: ""
+  kind:
+    description: mjs, cjs, ts or check (cell).
+    required: false
+    default: ""
+  results:
+    description: The folder holding every cell's result file (report).
+    required: false
+    default: ""
+  cells:
+    description: Comma-separated runtime-kind cells the report expects a result from (report).
+    required: false
+    default: ""
+
+outputs:
+  consumer:
+    description: The consumer project folder (prepare).
+    value: ${{ steps.prepare.outputs.consumer }}
+  node:
+    description: Node floor version (prepare).
+    value: ${{ steps.prepare.outputs.node }}
+  bun:
+    description: Bun floor version (prepare).
+    value: ${{ steps.prepare.outputs.bun }}
+  deno:
+    description: Deno floor version (prepare).
+    value: ${{ steps.prepare.outputs.deno }}
+
+runs:
+  using: composite
+  steps:
+    - id: prepare
+      if: inputs.step == 'prepare'
+      shell: bash
+      env:
+        RUNTIME_FLOOR_CONSUMER: ${{ inputs.consumer }}
+      run: |
+        set -euo pipefail
+        [ -n "$RUNTIME_FLOOR_CONSUMER" ] || unset RUNTIME_FLOOR_CONSUMER
+        npm ci --prefix "$GITHUB_ACTION_PATH" --ignore-scripts --no-audit --no-fund --loglevel=error
+        node "$GITHUB_ACTION_PATH/prepare.mjs"
+
+    - if: inputs.step == 'cell'
+      shell: bash
+      working-directory: ${{ inputs.consumer }}
+      env:
+        RUNTIME: ${{ inputs.runtime }}
+        KIND: ${{ inputs.kind }}
+      run: |
+        set -euo pipefail
+        case "$RUNTIME" in
+          # import.meta.resolve needs a flag before Node 20.6.
+          node) node --experimental-import-meta-resolve --no-warnings cell.mjs node "$KIND" ;;
+          bun) bun cell.mjs bun "$KIND" ;;
+          deno)
+            # The import map sends package names to the sources: only for the cells that run them.
+            map=()
+            if [ "$KIND" = ts ] || [ "$KIND" = check ]; then map=(--import-map=import-map.json); fi
+            deno run -A --unstable-byonm "${map[@]}" cell.mjs deno "$KIND" ;;
+          *) echo "::error::runtime-floor: unknown runtime '$RUNTIME'"; exit 1 ;;
+        esac
+
+    - if: inputs.step == 'report'
+      shell: bash
+      env:
+        RESULTS: ${{ inputs.results }}
+        CELLS: ${{ inputs.cells }}
+      run: node "$GITHUB_ACTION_PATH/report.mjs" "$RESULTS" "$CELLS"

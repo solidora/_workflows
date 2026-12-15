@@ -1,0 +1,139 @@
+# Smoke-tests the built TypeScript packages on the oldest runtimes they support.
+#
+# Reads the floors from the published packages' engines (node, bun, deno; one value each across
+# the repository) and the scenarios from packages/test-e2e/src/*.smoke.ts, which import the
+# packages by name and pass by exiting 0. Builds once, packs every published package and installs
+# the tarballs into a consumer project outside the repository, then runs each runtime and code
+# kind in its own job:
+# - Node: ESM and CommonJS from dist;
+# - Bun: ESM and CommonJS from dist, and the TypeScript sources (what a JSR user runs);
+# - Deno: ESM and CommonJS from dist (npm), the TypeScript sources, and a type check of the
+#   sources with the repository's Deno compiler options, plus packages/test-e2e/ts-floor/deno-*.ts.
+# Each cell first checks it runs the floor version and that every entry resolves to the file it
+# must load. The report job sums every cell up in one table: make it the required check.
+#
+# Expects a Vite+ monorepo (setup-vp, `vp install`, `vp run build`) with packages under packages/,
+# Bun in packageManager, and the published packages marked "private": false.
+
+name: Runtime floor (TypeScript)
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      node: ${{ steps.prepare.outputs.node }}
+      bun: ${{ steps.prepare.outputs.bun }}
+      deno: ${{ steps.prepare.outputs.deno }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version-file: ".node-version"
+          cache-toolchain: true
+          cache-save: false
+          cache: true
+
+      # Packs the packages; reads the version from packageManager in package.json.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - run: vp install --frozen-lockfile
+      - run: vp run build
+
+      - id: prepare
+        uses: $/actions/runtime-floor
+        with:
+          step: prepare
+          consumer: ${{ runner.temp }}/runtime-floor
+
+      - name: Archive the consumer project
+        run: tar -czf "$RUNNER_TEMP/runtime-floor.tgz" -C "$RUNNER_TEMP/runtime-floor" .
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-floor-consumer
+          path: ${{ runner.temp }}/runtime-floor.tgz
+          retention-days: 1
+
+  cell:
+    name: ${{ matrix.runtime }} ${{ matrix.kind }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runtime: node, kind: mjs }
+          - { runtime: node, kind: cjs }
+          - { runtime: bun, kind: mjs }
+          - { runtime: bun, kind: cjs }
+          - { runtime: bun, kind: ts }
+          - { runtime: deno, kind: mjs }
+          - { runtime: deno, kind: cjs }
+          - { runtime: deno, kind: ts }
+          - { runtime: deno, kind: check }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: runtime-floor-consumer
+          path: ${{ runner.temp }}
+
+      - name: Unpack the consumer project
+        run: mkdir -p "$RUNNER_TEMP/runtime-floor" && tar -xzf "$RUNNER_TEMP/runtime-floor.tgz" -C "$RUNNER_TEMP/runtime-floor"
+
+      - if: matrix.runtime == 'node'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ needs.prepare.outputs.node }}
+
+      - if: matrix.runtime == 'bun'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ needs.prepare.outputs.bun }}
+
+      - if: matrix.runtime == 'deno'
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: ${{ needs.prepare.outputs.deno }}
+
+      - uses: $/actions/runtime-floor
+        with:
+          step: cell
+          consumer: ${{ runner.temp }}/runtime-floor
+          runtime: ${{ matrix.runtime }}
+          kind: ${{ matrix.kind }}
+
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-floor-result-${{ matrix.runtime }}-${{ matrix.kind }}
+          path: ${{ runner.temp }}/runtime-floor/results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  report:
+    needs: cell
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      # No result at all (prepare failed) is reported by the next step, cell by cell.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: runtime-floor-result-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/runtime-floor-results
+
+      - uses: $/actions/runtime-floor
+        with:
+          step: report
+          results: ${{ runner.temp }}/runtime-floor-results
+          cells: node-mjs,node-cjs,bun-mjs,bun-cjs,bun-ts,deno-mjs,deno-cjs,deno-ts,deno-check
