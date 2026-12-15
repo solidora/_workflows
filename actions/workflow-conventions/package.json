@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Locked YAML parser for the workflow-conventions action. Dependabot bumps it.",
+  "devDependencies": {
+    "yaml": "2.9.1"
+  }
+}

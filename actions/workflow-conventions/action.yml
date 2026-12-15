@@ -1,0 +1,23 @@
+name: Workflow conventions
+description: >-
+  Checks the caller's workflows name what they run from the solidora shared repositories: a step
+  or job using solidora/_workflows or another solidora/_ repository carries its
+  "[solidora/<repository>] " prefix, a shared action its canonical name, and nothing local
+  carries such a prefix; and that every shared pin is a full SHA on that repository's main, one
+  SHA per shared repository. Reports every violation, then fails if any.
+
+inputs:
+  token:
+    description: Token for the GitHub API calls checking pins are on main (the default suffices).
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+      run: |
+        npm ci --prefix "$GITHUB_ACTION_PATH" --ignore-scripts --no-audit --no-fund --loglevel=error
+        node "$GITHUB_ACTION_PATH/check.mjs"
