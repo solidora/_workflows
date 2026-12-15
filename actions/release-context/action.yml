@@ -1,0 +1,26 @@
+name: Release context
+description: >-
+  Tells whether this run comes from a release-please branch: a release pull request, or the push
+  of a merged release pull request. The single place that knows how releases are made.
+
+outputs:
+  release-pr:
+    description: '"true" when the pull request comes from a release branch'
+    value: ${{ steps.context.outputs.release-pr }}
+  release-merge:
+    description: '"true" when the pushed commit comes from a merged release pull request'
+    value: ${{ steps.context.outputs.release-merge }}
+
+runs:
+  using: composite
+  steps:
+    - id: context
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        script: |
+          const { releaseContext } = await import(`${process.env.ACTION_PATH}/context.mjs`);
+          const { releasePr, releaseMerge } = await releaseContext({ github, context });
+          core.setOutput("release-pr", String(releasePr));
+          core.setOutput("release-merge", String(releaseMerge));

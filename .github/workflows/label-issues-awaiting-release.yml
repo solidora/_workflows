@@ -1,0 +1,34 @@
+# Labels the issues a fix closes as awaiting-release when it lands on main, for any repository that
+# releases with release-please. close-released-issues.yml closes them once released. See
+# actions/issue-lifecycle. Callers trigger it on pull_request closed and push to main.
+
+name: Label issues awaiting release
+
+on:
+  workflow_call:
+
+# One at a time and none dropped: a merge fires both pull_request closed and push, and the second
+# must see the labels and comment of the first.
+concurrency:
+  group: issue-lifecycle
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  label:
+    if: >-
+      github.event_name == 'push' || (
+        github.event.pull_request.merged == true &&
+        github.event.pull_request.base.ref == 'main'
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label issues awaiting release
+        uses: $/actions/issue-lifecycle
+        with:
+          mode: label

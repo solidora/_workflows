@@ -1,0 +1,33 @@
+name: Issue lifecycle
+description: >-
+  Keeps an issue open until its fix is released. "label" runs when a fix lands on main: it labels
+  each issue the pull request or commit closes as awaiting-release plus the release-please packages
+  the fix touches, or closes it at once when the fix touches no package. "close" runs after a
+  release: it closes the awaiting-release issues whose packages were all released, linking their
+  GitHub releases. Packages come from release-please-config.json, so any language works. Needs
+  "Auto-close issues with merged linked pull requests" turned off in the repository settings.
+
+inputs:
+  mode:
+    description: label or close.
+    required: true
+  paths:
+    description: For close, a JSON array of the released package paths, as release-please reports them.
+    required: false
+    default: "[]"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        MODE: ${{ inputs.mode }}
+        RELEASED_PATHS: ${{ inputs.paths }}
+      with:
+        script: |
+          const modes = { label: "label.mjs", close: "close.mjs" };
+          const file = modes[process.env.MODE];
+          if (!file) throw new Error(`mode must be label or close, not "${process.env.MODE}"`);
+          const { run } = await import(`${process.env.ACTION_PATH}/${file}`);
+          await run({ github, context, core });
