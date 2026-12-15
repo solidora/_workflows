@@ -1,0 +1,14 @@
+name: Workflow conventions
+description: >-
+  Checks the caller's workflows name what they run from the solidora shared repositories: a step
+  or job using solidora/_workflows or another solidora/_ repository carries its
+  "[solidora/<repository>] " prefix, a shared action its canonical name, and nothing local
+  carries such a prefix. Reports every violation, then fails if any.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        npm ci --prefix "$GITHUB_ACTION_PATH" --ignore-scripts --no-audit --no-fund --loglevel=error
+        node "$GITHUB_ACTION_PATH/check.mjs"
