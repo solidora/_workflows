@@ -11,6 +11,12 @@ name: Lint branch and commits
 
 on:
   workflow_call:
+    inputs:
+      scope:
+        description: "On a pull request: 'commits', 'title', or 'all' (default). A push always lints its branch and commits."
+        type: string
+        required: false
+        default: all
 
 permissions:
   contents: read
@@ -35,6 +41,7 @@ jobs:
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: github.event_name == 'push' || inputs.scope != 'title'
         with:
           fetch-depth: 0
 
@@ -45,7 +52,7 @@ jobs:
       # workflow. By then the head branch is gone, so the base..head range no longer resolves
       # and commitlint dies on a PR that merged cleanly. Only lint a PR that is still open.
       - name: Lint commits (pull request range)
-        if: github.event_name == 'pull_request' && github.event.pull_request.state == 'open'
+        if: github.event_name == 'pull_request' && github.event.pull_request.state == 'open' && inputs.scope != 'title'
         run: commitlint --config "$COMMITLINT_CONFIG" --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
 
       # A squash-merge uses the PR title as the final commit message on main - release-please reads that message to classify the change.
@@ -53,7 +60,7 @@ jobs:
       # GitHub appends " (#<number>)" to that squash header, so lint the exact string it will produce: a title sitting just under
       # commitlint's 100-character header limit passes on its own, then breaks the limit on main once the suffix is added.
       - name: Lint PR title (squash-merge commit message)
-        if: github.event_name == 'pull_request' && github.event.pull_request.state == 'open'
+        if: github.event_name == 'pull_request' && github.event.pull_request.state == 'open' && inputs.scope != 'commits'
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
