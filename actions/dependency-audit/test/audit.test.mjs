@@ -28,7 +28,7 @@ test("advisories already on the base are existing, report only", () => {
   );
   const lines = annotations(rows);
   assert.equal(lines.length, 1);
-  assert.match(lines[0], /^::warning title=3 existing advisories, report only::cross-spawn \(high\)/);
+  assert.match(lines[0], /^::warning title=3 existing advisories%2C report only::cross-spawn \(high\)/);
   assert.match(summary(rows), /introduces no advisory; 3 already on the base branch/);
 });
 

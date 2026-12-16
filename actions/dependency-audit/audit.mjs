@@ -115,14 +115,16 @@ export function summary(rows) {
 /** Annotations: an error per new advisory, one warning for all the existing ones. */
 export function annotations(rows) {
   const escape = (text) => String(text).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+  // A property value (the title) also ends at a comma or a colon unless they are escaped.
+  const property = (text) => escape(text).replaceAll(":", "%3A").replaceAll(",", "%2C");
   const result = rows
     .filter((row) => row.status === "new")
-    .map((row) => `::error title=New ${row.severity} advisory in ${row.name}::${escape(`${row.title} (${row.url})`)}`);
+    .map((row) => `::error title=${property(`New ${row.severity} advisory in ${row.name}`)}::${escape(`${row.title} (${row.url})`)}`);
   const existing = rows.filter((row) => row.status === "existing");
   if (existing.length > 0) {
     const list = existing.map((row) => `${row.name} (${row.severity})`).join(", ");
     result.push(
-      `::warning title=${existing.length} existing ${existing.length === 1 ? "advisory" : "advisories"}, report only::${escape(`${list}. See the job summary.`)}`,
+      `::warning title=${property(`${existing.length} existing ${existing.length === 1 ? "advisory" : "advisories"}, report only`)}::${escape(`${list}. See the job summary.`)}`,
     );
   }
   return result;
