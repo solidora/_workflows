@@ -32,6 +32,7 @@ const canonical = {
   build: "Build",
   "restore-build": "Restore the build",
   "save-test-reports": "Save the test reports",
+  "pack-release": "Pack the release",
   fallow: "Run fallow",
   mutation: "Run mutation testing",
   "upload-codecov": "Upload coverage to Codecov",
