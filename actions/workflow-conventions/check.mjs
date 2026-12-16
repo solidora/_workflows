@@ -30,6 +30,7 @@ const canonical = {
   "setup-ts": "Set up the TypeScript toolchain",
   "release-please": "Run release-please",
   "publish-order": "Plan the publish order",
+  "dependency-audit": "Audit dependencies",
 };
 
 const dir = join(".github", "workflows");

@@ -1,9 +1,14 @@
-# Fails a pull request that adds a dependency with a known advisory.
+# Checks the dependencies of a pull request, in two complementary steps.
 #
-# Scoped to the diff: advisories already in build tooling never reach a published package
-# (providers have no runtime dependencies), so gating on the whole tree would mean a permanently
-# red check or an ignore list to maintain. `bun audit` keeps those visible without blocking.
-# Needs the dependency graph enabled on the calling repo.
+# - bun audit reads bun.lock, so it sees the whole tree, transitive dependencies included. It
+#   fails on the advisories the pull request introduces and reports the ones already on the base
+#   branch, never blocking on them: those sit in build tooling, which never reaches a published
+#   package (providers have no runtime dependencies). Both kinds land in one table in the job
+#   summary.
+# - dependency-review-action covers what bun audit does not: licenses, OpenSSF Scorecard and the
+#   actions the workflows use. GitHub's dependency graph does not read bun.lock, so it only sees
+#   the direct dependencies of each package.json. Needs the dependency graph enabled on the
+#   calling repo.
 
 name: Dependency review (TypeScript)
 
@@ -23,9 +28,11 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - name: Audit the whole tree (report only)
-        continue-on-error: true
-        run: bun audit
+      - name: Audit dependencies
+        uses: $/actions/dependency-audit
+        with:
+          base-sha: ${{ github.event.pull_request.base.sha }}
 
       - name: Review dependencies this pull request adds
+        if: ${{ !cancelled() }}
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1

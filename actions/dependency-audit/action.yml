@@ -1,0 +1,24 @@
+name: Audit dependencies
+description: >-
+  Runs bun audit on the checked-out pull request and on its base commit, which bun audit reads
+  from bun.lock without installing anything. Writes a table of every advisory to the job summary,
+  fails on the advisories the pull request introduces, and reports the ones already on the base
+  as a warning. Needs Bun on the PATH and a checkout with the base commit reachable from origin.
+
+inputs:
+  base-sha:
+    description: The commit to compare against, the base of the pull request.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BASE_SHA: ${{ inputs.base-sha }}
+        BASE_DIR: ${{ runner.temp }}/dependency-audit-base
+      run: |
+        git fetch --no-tags --depth=1 origin "$BASE_SHA"
+        git worktree add --detach "$BASE_DIR" "$BASE_SHA"
+        trap 'git worktree remove --force "$BASE_DIR"' EXIT
+        node "$GITHUB_ACTION_PATH/audit.mjs" . "$BASE_DIR"
