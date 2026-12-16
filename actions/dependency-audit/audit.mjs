@@ -1,5 +1,5 @@
-// Audits the dependency tree of a pull request against its base with `bun audit`, which reads
-// bun.lock (GitHub's dependency graph does not). Fails only on advisories the pull request
+// Audits the dependency tree of a commit against a base with `bun audit`, which reads
+// bun.lock (GitHub's dependency graph does not). Fails only on advisories the commit
 // introduces; the ones already on the base are reported, never blocking.
 //
 // Usage: node audit.mjs <head dir> <base dir>. Writes a table to GITHUB_STEP_SUMMARY and
@@ -80,14 +80,15 @@ export function classify(head, base) {
 const cell = (text) => String(text).replaceAll("|", "\\|").replaceAll("\n", " ");
 const advisoryId = (url) => url.split("/").pop();
 
-/** The job summary: a sentence, then the table. */
-export function summary(rows) {
+/** The job summary: a sentence, then the table. `base` names the base commit, if given. */
+export function summary(rows, base = "") {
+  const onBase = base ? `on the base (${base})` : "on the base";
   const added = rows.filter((row) => row.status === "new").length;
   if (rows.length === 0) return "### Dependency audit\n\nNo known advisories in the dependency tree.\n";
   const lead =
     added > 0
-      ? `This pull request introduces ${added} ${added === 1 ? "advisory" : "advisories"}; ${rows.length - added} already on the base branch.`
-      : `This pull request introduces no advisory; ${rows.length} already on the base branch (report only).`;
+      ? `This change introduces ${added} ${added === 1 ? "advisory" : "advisories"}; ${rows.length - added} already ${onBase}.`
+      : `This change introduces no advisory; ${rows.length} already ${onBase} (report only).`;
   const lines = [
     "### Dependency audit",
     "",
@@ -136,7 +137,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const base = existsSync(join(baseDir, "bun.lock")) ? runAudit(baseDir) : { advisories: {}, text: "" };
   const rows = classify(runAudit(headDir), base);
   for (const line of annotations(rows)) console.log(line);
-  const report = summary(rows);
+  const report = summary(rows, process.env.BASE_SHA?.slice(0, 7));
   console.log(report);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report);
   process.exitCode = rows.some((row) => row.status === "new") ? 1 : 0;
