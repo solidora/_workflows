@@ -1,0 +1,55 @@
+name: Pack the release
+description: >-
+  Packs every package of release-please-config.json with `vp pm pack` from the dist folders the
+  build left (no rebuild), checks no workspace range survived, has the repository's
+  verify-packages script check exactly those tarballs, and uploads them as the run's
+  "release-tarballs" artifact: what the publish and attach jobs upload, byte for byte. Each
+  tarball sits in a folder named after its package folder (packages/core -> core/).
+
+outputs:
+  directory:
+    description: The folder holding one subfolder per package, each with its tarball.
+    value: ${{ steps.pack.outputs.directory }}
+
+runs:
+  using: composite
+  steps:
+    - name: Pack the packages
+      id: pack
+      shell: bash
+      run: |
+        set -euo pipefail
+        out="$RUNNER_TEMP/release-tarballs"
+        rm -rf "$out"
+        for path in $(jq -r '.packages | keys[]' release-please-config.json); do
+          dest="$out/$(basename "$path")"
+          mkdir -p "$dest"
+          (cd "$path" && vp pm pack --pack-destination "$dest" > /dev/null)
+          shopt -s nullglob
+          tarballs=("$dest"/*.tgz)
+          shopt -u nullglob
+          if [ ${#tarballs[@]} -ne 1 ]; then
+            echo "::error::packing $path left ${#tarballs[@]} tarballs in $dest, expected one"
+            exit 1
+          fi
+          if tar -xzOf "${tarballs[0]}" package/package.json | grep -q '"workspace:'; then
+            echo "::error::${tarballs[0]} still has a workspace: range"
+            exit 1
+          fi
+          echo "Packed $path: $(basename "${tarballs[0]}")"
+        done
+        echo "directory=$out" >> "$GITHUB_OUTPUT"
+
+    # The only check of the tree that actually gets published: the publish jobs wait on it.
+    - name: Verify the packed packages
+      shell: bash
+      env:
+        DIRECTORY: ${{ steps.pack.outputs.directory }}
+      run: vp run --no-cache verify-packages --tarballs "$DIRECTORY"
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: release-tarballs
+        path: ${{ steps.pack.outputs.directory }}
+        overwrite: true
+        retention-days: 7

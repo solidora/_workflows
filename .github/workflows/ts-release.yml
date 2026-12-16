@@ -62,10 +62,29 @@ jobs:
         with:
           token: ${{ github.token }}
 
-  post-release:
-    name: Update after the release
+  # Builds once and packs every package: the publish and attach jobs upload these exact tarballs,
+  # and post-release restores the same build.
+  pack:
+    name: Build and pack the release
     needs: release
     if: needs.release.outputs.releases_created == 'true' || inputs.paths != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up the TypeScript toolchain
+        uses: $/actions/setup-ts
+
+      - name: Build
+        uses: $/actions/build
+
+      # A failure here stops every upload, leaving a tag the `paths` input rescues.
+      - name: Pack the release
+        uses: $/actions/pack-release
+
+  post-release:
+    name: Update after the release
+    needs: [release, pack]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -74,15 +93,9 @@ jobs:
 
       - name: Set up the TypeScript toolchain
         uses: $/actions/setup-ts
-        with:
-          cache-save: false
 
-      - run: vp run build
-
-      # The only run against the tree that actually gets published: the publish jobs wait on it, so
-      # a failure here stops the upload, leaving a tag the `paths` input rescues.
-      - name: Verify the packed packages
-        run: vp run verify-packages
+      - name: Restore the build
+        uses: $/actions/restore-build
 
       - name: Run the post-release script
         run: |
@@ -131,7 +144,7 @@ jobs:
   # Every package must pass the npm and JSR publish dry runs before any of them is published.
   publish-dry-run:
     name: Publish (dry run)
-    needs: plan
+    needs: [plan, pack]
     uses: $/.github/workflows/ts-publish.yml
     with:
       paths: ${{ needs.plan.outputs.paths }}
