@@ -1,8 +1,8 @@
 name: Workflow conventions
 description: >-
   Checks the caller's workflows name what they run from the solidora shared repositories: a step
-  or job using solidora/_workflows or another solidora/_ repository carries its
-  "[solidora/<repository>] " prefix, a shared action its canonical name, and nothing local
+  or job using solidora/_workflows or another solidora/_ repository carries that repository's
+  short prefix ("[shared] ", "[spec] "), a shared action its canonical name, and nothing local
   carries such a prefix; and that every shared pin is a full SHA on that repository's main, one
   SHA per shared repository. Reports every violation, then fails if any.
 

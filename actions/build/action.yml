@@ -1,0 +1,33 @@
+name: Build
+description: >-
+  Builds every workspace package with `vp run -r build` and uploads their dist folders as the
+  run's "build" artifact, which restore-build brings back in the jobs that need the built
+  packages. Expects the toolchain set up (setup-ts) and packages under packages/.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: vp run -r build
+
+    # One tarball keeps the packages/<name>/dist layout whatever the number of packages.
+    - name: Pack the dist folders
+      shell: bash
+      run: |
+        shopt -s nullglob
+        dists=(packages/*/dist)
+        if [ ${#dists[@]} -eq 0 ]; then
+          echo "::error::the build produced no packages/*/dist folder"
+          exit 1
+        fi
+        printf 'Packed %s\n' "${dists[@]}"
+        tar -czf "$RUNNER_TEMP/build.tgz" "${dists[@]}"
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: build
+        path: ${{ runner.temp }}/build.tgz
+        compression-level: 0
+        # Kept a week and overwritable, so re-running some or all of the run's jobs still works.
+        overwrite: true
+        retention-days: 7

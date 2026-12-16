@@ -1,13 +1,14 @@
 name: Upload to Codecov
 description: >-
   Uploads coverage and test results to Codecov over OIDC, on pushes to main only.
-  The calling job needs `id-token: write`. Call it with an `if:` of `!cancelled()` so test
-  results still go up when tests fail; coverage only goes up when the job succeeded.
+  The calling job needs `id-token: write`. Called after the tests failed (an `if:` of
+  `!cancelled()` and job-status set to the job.status expression), it uploads the test results only.
 
 inputs:
   job-status:
-    description: The calling job's status (pass the job.status expression).
-    required: true
+    description: Status of the job that ran the tests; coverage only goes up on success.
+    required: false
+    default: success
   coverage:
     description: Coverage report.
     required: false

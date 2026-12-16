@@ -1,0 +1,29 @@
+# Builds the workspace once per run and shares the packages' dist folders as the "build"
+# artifact: the caller's other jobs, and ts-runtime-floor.yml, restore it with restore-build
+# instead of building again.
+#
+# Expects a Vite+ monorepo (setup-vp, `vp install`, `vp run -r build`) with packages under
+# packages/.
+
+name: Build (TypeScript)
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The one job of the run that saves the dependency cache (on pushes to main).
+      - name: Set up the TypeScript toolchain
+        uses: $/actions/setup-ts
+        with:
+          cache-save: auto
+
+      - name: Build
+        uses: $/actions/build

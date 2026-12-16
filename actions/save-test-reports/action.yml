@@ -1,0 +1,42 @@
+name: Save the test reports
+description: >-
+  Uploads the coverage folder and the JUnit report of a test run as the run's "test-reports"
+  artifact, for the jobs that read them afterwards (fallow, Codecov, tests count badge).
+  Fails when a report is missing, so those jobs never start without their input.
+
+inputs:
+  coverage:
+    description: Coverage folder (it must hold lcov.info and coverage-final.json).
+    required: false
+    default: coverage
+  test-results:
+    description: JUnit test report.
+    required: false
+    default: test-report.junit.xml
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        COVERAGE: ${{ inputs.coverage }}
+        TEST_RESULTS: ${{ inputs.test-results }}
+      run: |
+        missing=0
+        for file in "$COVERAGE/lcov.info" "$COVERAGE/coverage-final.json" "$TEST_RESULTS"; do
+          if [ ! -f "$file" ]; then
+            echo "::error::test report $file not found"
+            missing=1
+          fi
+        done
+        exit "$missing"
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-reports
+        path: |
+          ${{ inputs.coverage }}
+          ${{ inputs.test-results }}
+        # Kept a week and overwritable, so re-running some or all of the run's jobs still works.
+        overwrite: true
+        retention-days: 7

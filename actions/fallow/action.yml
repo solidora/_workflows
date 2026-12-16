@@ -1,0 +1,69 @@
+name: Fallow
+description: >-
+  Runs the repo's own fallow (a devDependency, so it also runs locally): the fallow --ci gate,
+  then the maximum CRAP score, and updates the CRAP badge on pushes to main. Expects a "fallow"
+  package script and the coverage of a test run (restored from the test-reports artifact in
+  ts-fallow.yml).
+
+inputs:
+  coverage:
+    description: Istanbul JSON coverage the CRAP score is computed from.
+    required: false
+    default: coverage/coverage-final.json
+  badge-prefix:
+    description: The badge file is named <prefix>-crap-score-badge.json.
+    required: true
+  gist-id:
+    description: Gist holding the badge files.
+    required: true
+  gist-token:
+    description: Token allowed to write the gist.
+    required: true
+outputs:
+  crap-score:
+    description: Highest CRAP score.
+    value: ${{ steps.crap-score.outputs.score }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: vp run fallow --ci
+    - name: Extract maximum CRAP score
+      id: crap-score
+      shell: bash
+      env:
+        COVERAGE: ${{ inputs.coverage }}
+      run: |
+        # A near-zero threshold reports every function's CRAP; thresholdOverrides still leave theirs out.
+        report="$RUNNER_TEMP/crap.json"
+        vp exec fallow health --coverage "$COVERAGE" --max-crap 0.01 --complexity --report-only --format json --output-file "$report"
+        MAX_CRAP=$(node -e "
+          const scores = require(process.argv[1]).findings
+            .filter(finding => finding.crap != null)
+            .map(finding => finding.crap);
+          if (scores.length === 0) throw new Error('fallow reported no CRAP score');
+          console.log(Math.max(...scores).toFixed(1));
+        " "$report")
+
+        COLOR=$(node -e "
+          const score = Number(process.argv[1]);
+          console.log(
+            score <= 6 ? 'brightgreen' :
+            score <= 15 ? 'yellow' :
+            score <= 30 ? 'orange' :
+            'red'
+          );
+        " "$MAX_CRAP")
+
+        echo "Max CRAP score: $MAX_CRAP"
+        echo "score=$MAX_CRAP" >> "$GITHUB_OUTPUT"
+        echo "color=$COLOR" >> "$GITHUB_OUTPUT"
+    - name: Update CRAP score badge
+      uses: $/actions/update-badge
+      with:
+        label: CRAP score
+        message: ${{ steps.crap-score.outputs.score }}
+        color: ${{ steps.crap-score.outputs.color }}
+        filename: ${{ inputs.badge-prefix }}-crap-score-badge.json
+        gist-id: ${{ inputs.gist-id }}
+        token: ${{ inputs.gist-token }}
