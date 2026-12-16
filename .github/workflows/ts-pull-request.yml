@@ -1,0 +1,38 @@
+# What only a pull request can check, for a TypeScript repo: its commits and title, and the
+# dependencies it adds. Everything else runs once per pushed commit in the caller's push
+# workflow, whose checks GitHub shows on the pull request too.
+#
+# Some pull requests never start a push run in the caller's repository: a fork's branch lives in
+# the fork, and release-please pushes with GITHUB_TOKEN, which starts no workflow. The output
+# needs-check says so, and the caller then runs its push workflow from its own pull request
+# workflow (a called workflow can't call the caller's files). Read it with !cancelled(): a
+# failed lint must not skip that build.
+
+name: Pull request (TypeScript)
+
+on:
+  workflow_call:
+    outputs:
+      needs-check:
+        description: "true when this pull request's branch starts no push run here, so the caller must run its push checks itself"
+        value: >-
+          ${{ github.event.action != 'edited' && (
+            github.event.pull_request.head.repo.fork ||
+            startsWith(github.head_ref, 'release-please--')
+          ) }}
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint the pull request
+    # The PR's commits and its title, the future squash commit message.
+    uses: $/.github/workflows/lint-commits.yml
+
+  dependency-review:
+    name: Review dependencies
+    needs: lint
+    # Nothing about a title edit can change a dependency.
+    if: github.event.action != 'edited'
+    uses: $/.github/workflows/ts-dependency-review.yml
