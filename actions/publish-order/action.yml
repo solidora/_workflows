@@ -1,0 +1,30 @@
+name: Plan the publish order
+description: >-
+  Validates the package paths to publish against the release-please config of the checked-out
+  branch, and splits them into two stages: what another released package depends on, then the rest.
+
+inputs:
+  paths:
+    description: JSON array of the package paths to publish.
+    required: true
+
+outputs:
+  paths:
+    description: The validated paths, as a JSON array.
+    value: ${{ steps.order.outputs.paths }}
+  first:
+    description: JSON array of the paths to publish first.
+    value: ${{ steps.order.outputs.first }}
+  rest:
+    description: JSON array of the paths to publish after them.
+    value: ${{ steps.order.outputs.rest }}
+
+runs:
+  using: composite
+  steps:
+    - id: order
+      shell: bash
+      env:
+        PATHS: ${{ inputs.paths }}
+        TARGET_BRANCH: ${{ github.ref_name }}
+      run: node "$GITHUB_ACTION_PATH/order.mjs"

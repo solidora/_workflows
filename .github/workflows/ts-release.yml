@@ -1,0 +1,195 @@
+# The whole release of a TypeScript repo managed by release-please: release PR and GitHub
+# releases, post-release updates, publish, release artifacts, website notice, issue closing.
+#
+# The caller owns the triggers (push to main and hotfix/**, workflow_dispatch for a rescue),
+# the concurrency and the permissions: contents, pull-requests and issues write, id-token write.
+# npm trusted publishing checks the CALLING workflow's file name, so that stays the provider's
+# release workflow.
+#
+# Conventions instead of inputs: release-please-config.hotfix.json on hotfix/** branches,
+# release-please-config.json otherwise; .release-please-manifest.json; an optional root
+# package.json script `post-release` for repo-specific updates after a release.
+
+name: Release (TypeScript)
+
+on:
+  workflow_call:
+    inputs:
+      paths:
+        description: >-
+          JSON array of package paths to rescue an already-tagged release whose automation failed
+          partway, e.g. ["packages/core"]. Empty: what release-please releases in this run.
+        required: false
+        type: string
+        default: ""
+      commit-paths:
+        description: >-
+          Files the post-release commit may add besides bun.lock, separated by spaces or new
+          lines: what the post-release script writes.
+        required: false
+        type: string
+        default: ""
+    secrets:
+      WEBSITE_DISPATCH_TOKEN:
+        description: Token the website notice is sent with.
+        required: false
+    outputs:
+      published:
+        description: true when at least one package was published.
+        value: ${{ jobs.publish-first.result == 'success' || jobs.publish.result == 'success' }}
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Run release-please
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      releases_created: ${{ steps.release.outputs.releases_created }}
+      paths_released: ${{ steps.release.outputs.paths_released }}
+    steps:
+      # The peer-range plugin reads the workspace's package.json files from the checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Run release-please
+        id: release
+        uses: $/actions/release-please
+        with:
+          token: ${{ github.token }}
+
+  post-release:
+    name: Update after the release
+    needs: release
+    if: needs.release.outputs.releases_created == 'true' || inputs.paths != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up the TypeScript toolchain
+        uses: $/actions/setup-ts
+        with:
+          cache-save: false
+
+      - run: vp run build
+
+      # The only run against the tree that actually gets published: the publish jobs wait on it, so
+      # a failure here stops the upload, leaving a tag the `paths` input rescues.
+      - name: Verify the packed packages
+        run: vp run verify-packages
+
+      - name: Run the post-release script
+        run: |
+          if jq -e '.scripts["post-release"]' package.json > /dev/null; then
+            vp run --no-cache post-release
+          else
+            echo "No post-release script in package.json."
+          fi
+
+      # release-please bumped workspace versions the lockfile records. Left alone, the first plain
+      # install anyone runs rewrites it inside an unrelated commit.
+      - name: Refresh the lockfile
+        run: vp install --lockfile-only
+
+      # Only the files named here: a stray file a tool leaves must never reach main unreviewed.
+      # [skip ci] is redundant with a GITHUB_TOKEN push today, and guards against another token.
+      - name: Commit the post-release updates
+        env:
+          COMMIT_PATHS: ${{ inputs.commit-paths }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # shellcheck disable=SC2086 # COMMIT_PATHS is a list of paths.
+          git add bun.lock $COMMIT_PATHS
+          git diff --cached --quiet || git commit -m "chore: post-release updates [skip ci]"
+          git push
+
+  plan:
+    name: Plan the publish
+    needs: release
+    if: needs.release.outputs.releases_created == 'true' || inputs.paths != ''
+    runs-on: ubuntu-latest
+    outputs:
+      paths: ${{ steps.order.outputs.paths }}
+      first: ${{ steps.order.outputs.first }}
+      rest: ${{ steps.order.outputs.rest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Plan the publish order
+        id: order
+        uses: $/actions/publish-order
+        with:
+          paths: ${{ inputs.paths != '' && inputs.paths || needs.release.outputs.paths_released }}
+
+  # Every package must pass the npm and JSR publish dry runs before any of them is published.
+  publish-dry-run:
+    name: Publish (dry run)
+    needs: plan
+    uses: $/.github/workflows/ts-publish.yml
+    with:
+      paths: ${{ needs.plan.outputs.paths }}
+      dry-run: true
+
+  # JSR resolves a dependent's import to the version being released, so what other released
+  # packages depend on goes first.
+  publish-first:
+    name: Publish dependencies first
+    needs: [post-release, plan, publish-dry-run]
+    if: needs.plan.outputs.first != '[]'
+    permissions:
+      contents: read
+      id-token: write
+    uses: $/.github/workflows/ts-publish.yml
+    with:
+      paths: ${{ needs.plan.outputs.first }}
+
+  publish:
+    name: Publish
+    needs: [post-release, plan, publish-dry-run, publish-first]
+    if: ${{ !cancelled() && needs.post-release.result == 'success' && needs.publish-dry-run.result == 'success' && needs.publish-first.result != 'failure' && needs.plan.outputs.rest != '[]' }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: $/.github/workflows/ts-publish.yml
+    with:
+      paths: ${{ needs.plan.outputs.rest }}
+
+  # Each released package's .tgz on its GitHub release: the docs site builds the API reference from it.
+  attach-release-artifacts:
+    name: Attach release artifacts
+    needs: [plan, publish-first, publish]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.publish-first.result == 'success' || needs.publish.result == 'success') }}
+    permissions:
+      contents: write
+    uses: $/.github/workflows/ts-attach-release-artifacts.yml
+    with:
+      paths: ${{ needs.plan.outputs.paths }}
+
+  # Only main: a hotfix release of an older line must not replace the current API reference.
+  notify-website:
+    name: Notify the website
+    needs: attach-release-artifacts
+    if: github.ref_name == 'main'
+    uses: $/.github/workflows/notify-website.yml
+    with:
+      tags: ${{ needs.attach-release-artifacts.outputs.tags }}
+    secrets:
+      token: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
+
+  close-released-issues:
+    name: Close released issues
+    needs: [plan, publish-first, publish]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.publish-first.result == 'success' || needs.publish.result == 'success') }}
+    permissions:
+      contents: read
+      issues: write
+    uses: $/.github/workflows/close-released-issues.yml
+    with:
+      paths: ${{ needs.plan.outputs.paths }}
