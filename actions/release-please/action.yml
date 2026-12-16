@@ -1,7 +1,8 @@
 name: Run release-please
 description: >-
   Creates the GitHub releases of a merged release PR, then opens or updates the release PR, with
-  workspace peer ranges kept in step (see lib/peer-ranges.mjs). Reads the checked-out branch.
+  workspace peer ranges of node packages kept in step (see lib/peer-ranges.mjs); any release
+  type works. Reads the checked-out branch.
   The config is release-please-config.hotfix.json on hotfix branches, release-please-config.json
   otherwise; the manifest is .release-please-manifest.json.
 

@@ -52,12 +52,15 @@ test("a dependent of a dependent follows", () => {
   assert.deepEqual([...added].sort(), ["b", "c"]);
 });
 
-async function plugins(root, paths) {
+async function plugins(root, paths, releaseTypes = {}) {
   const github = fakeGitHub(root);
-  const repositoryConfig = Object.fromEntries(paths.map((path) => [path, { releaseType: "node", changelogPath: "CHANGELOG.md" }]));
+  const repositoryConfig = Object.fromEntries(
+    paths.map((path) => [path, { releaseType: releaseTypes[path] ?? "node", changelogPath: "CHANGELOG.md" }]),
+  );
   const strategies = {};
   const releases = {};
   for (const path of paths) {
+    if (repositoryConfig[path].releaseType !== "node") continue;
     strategies[path] = await buildStrategy({ ...repositoryConfig[path], github, path, targetBranch: "main", bumpMinorPreMajor: true, bumpPatchForMinorPreMajor: true });
     const { name, version } = readWorkspace(root, [path]).get(path);
     releases[path] = { tag: new TagName(Version.parse(version), name.replace("@x/", "")), sha: "0", notes: "" };
@@ -124,4 +127,12 @@ test("the gate stops a release of a path outside the config", async () => {
   const { root, paths } = time();
   const { gate } = await plugins(root, paths);
   await assert.rejects(gate.run([{ path: "packages/ghost", pullRequest: { updates: [] } }]), /not a package of the release-please config/);
+});
+
+test("packages of another release type are left alone, without a package.json", async () => {
+  const { root, paths } = time();
+  const { peerRanges, gate, candidate } = await plugins(root, [...paths, "crates/time"], { "crates/time": "rust" });
+  const rust = { path: "crates/time", config: { releaseType: "rust" }, pullRequest: { updates: [], body: { releaseData: [] } } };
+  const planned = await gate.run(await peerRanges.run([await candidate("packages/core", "fix: round once"), rust]));
+  assert.deepEqual(planned.map((c) => c.path), ["packages/core", "crates/time"]);
 });

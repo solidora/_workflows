@@ -1,4 +1,5 @@
-// Two release-please plugins that keep workspace peer ranges in step with the release PR.
+// Two release-please plugins that keep workspace peer ranges in step with the release PR. They
+// only look at packages of release type "node"; any other release type passes through untouched.
 //
 // release-please's own node-workspace plugin patch-releases every dependent on any release of a
 // workspace package, devDependencies (workspace:*) included, and pins ranges to the exact new
@@ -27,6 +28,10 @@ export function rangeFor(version) {
 
 const manifestUpdateOf = (candidate) =>
   candidate.pullRequest.updates.find((update) => update.path === joinPath(candidate.path, "package.json"));
+
+/** The config's packages with a package.json: the plugins leave every other release type alone. */
+const nodePaths = (repositoryConfig) =>
+  Object.keys(repositoryConfig).filter((path) => repositoryConfig[path].releaseType === "node");
 
 function joinPath(path, file) {
   return path === "." ? file : `${path}/${file}`;
@@ -94,7 +99,7 @@ export class PeerRanges extends ManifestPlugin {
   }
 
   async run(candidates) {
-    const workspace = readWorkspace(this.options.root, Object.keys(this.repositoryConfig));
+    const workspace = readWorkspace(this.options.root, nodePaths(this.repositoryConfig));
     const byPath = new Map(candidates.map((candidate) => [candidate.path, candidate]));
     const { ranges, added } = plannedPeerRanges(workspace, (path) => byPath.get(path)?.pullRequest.version?.toString());
     const result = [...candidates];
@@ -162,7 +167,7 @@ export class PeerRangesGate extends ManifestPlugin {
     for (const candidate of candidates) {
       if (!paths.includes(candidate.path)) problems.push(`${candidate.path} is released but not a package of the release-please config`);
     }
-    const workspace = readWorkspace(this.options.root, paths);
+    const workspace = readWorkspace(this.options.root, nodePaths(this.repositoryConfig));
     for (const candidate of candidates) {
       const pkg = workspace.get(candidate.path);
       const update = manifestUpdateOf(candidate);
