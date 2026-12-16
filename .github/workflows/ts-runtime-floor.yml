@@ -2,9 +2,9 @@
 #
 # Reads the floors from the published packages' engines (node, bun, deno; one value each across
 # the repository) and the scenarios from packages/test-e2e/src/*.smoke.ts, which import the
-# packages by name and pass by exiting 0. Builds once, packs every published package and installs
-# the tarballs into a consumer project outside the repository, then runs each runtime and code
-# kind in its own job:
+# packages by name and pass by exiting 0. Restores the caller's build (ts-build.yml), packs every
+# published package and installs the tarballs into a consumer project outside the repository, then
+# runs each runtime and code kind in its own job:
 # - Node: ESM and CommonJS from dist;
 # - Bun: ESM and CommonJS from dist, and the TypeScript sources (what a JSR user runs);
 # - Deno: ESM and CommonJS from dist (npm), the TypeScript sources, and a type check of the
@@ -12,8 +12,9 @@
 # Each cell first checks it runs the floor version and that every entry resolves to the file it
 # must load. The report job sums every cell up in one table: make it the required check.
 #
-# Expects a Vite+ monorepo (setup-vp, `vp install`, `vp run build`) with packages under packages/,
-# Bun in packageManager, and the published packages marked "private": false.
+# Expects a Vite+ monorepo (setup-vp, `vp install`) with packages under packages/, Bun in
+# packageManager, the published packages marked "private": false, and a caller job running
+# ts-build.yml that this one `needs:`.
 
 name: Runtime floor (TypeScript)
 
@@ -40,7 +41,8 @@ jobs:
           bun: true
           cache-save: false
 
-      - run: vp run build
+      - name: Restore the build
+        uses: $/actions/restore-build
 
       - id: prepare
         uses: $/actions/runtime-floor

@@ -17,7 +17,7 @@ jobs:
   keepalive:
     runs-on: ubuntu-latest
     steps:
-      # Same prefix and paths as actions/fallow-quality: a restore only hits entries saved with
+      # Same prefix and paths as actions/mutation: a restore only hits entries saved with
       # identical paths. The exact key never exists, so the prefix picks the newest main entry.
       - name: Keep mutation results alive
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

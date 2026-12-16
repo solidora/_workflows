@@ -2,8 +2,9 @@ name: Set up the TypeScript toolchain
 description: >-
   Sets up a solidora TypeScript monorepo: Vite+ with the Node version from .node-version and its
   toolchain cache, optionally Deno 2 and Bun (version from package.json packageManager), then
-  installs the dependencies once, from the frozen lockfile. The dependency cache is saved only on pushes
-  to main by default, so branches and pull requests read main's cache without writing their own.
+  installs the dependencies once, from the frozen lockfile. Every job restores the dependency cache;
+  only the job passing cache-save 'auto' (ts-build.yml) saves it, on pushes to main, so parallel jobs
+  don't race to save the same key and branches read main's cache without writing their own.
 
 inputs:
   deno:
@@ -19,9 +20,9 @@ inputs:
     required: false
     default: "true"
   cache-save:
-    description: "'auto' saves the dependency cache on pushes to main only; 'true' or 'false' to force."
+    description: "'auto' saves the dependency cache on pushes to main only; 'true' to force. Default: no save."
     required: false
-    default: auto
+    default: "false"
   registry-url:
     description: npm registry to authenticate against, for publishing.
     required: false

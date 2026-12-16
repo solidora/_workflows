@@ -1,0 +1,56 @@
+# Mutation testing with fallow, on the built packages of the caller's build job (ts-build.yml),
+# with a results cache that only main writes. Updates the mutation score badge on pushes to main.
+# Needs no test reports: fallow runs the tests against each mutant itself.
+
+name: Mutation testing (TypeScript)
+
+on:
+  workflow_call:
+    inputs:
+      badge-prefix:
+        description: The badge file is named <prefix>-mutation-score-badge.json.
+        required: true
+        type: string
+      gist-id:
+        description: Gist holding the badge files.
+        required: true
+        type: string
+      prepare:
+        description: >-
+          Shell command run before mutation testing, for what the tests need beyond the build
+          (e.g. fetching test data). Empty by default.
+        required: false
+        type: string
+        default: ""
+    secrets:
+      gist-token:
+        description: Token allowed to write the gist.
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up the TypeScript toolchain
+        uses: $/actions/setup-ts
+
+      - name: Restore the build
+        uses: $/actions/restore-build
+
+      - name: Prepare the tests
+        if: inputs.prepare != ''
+        env:
+          PREPARE: ${{ inputs.prepare }}
+        run: bash -c "$PREPARE"
+
+      - name: Run mutation testing
+        uses: $/actions/mutation
+        with:
+          badge-prefix: ${{ inputs.badge-prefix }}
+          gist-id: ${{ inputs.gist-id }}
+          gist-token: ${{ secrets.gist-token }}

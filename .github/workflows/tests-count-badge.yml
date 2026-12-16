@@ -1,0 +1,38 @@
+# Writes the number of tests of the caller's test job (save-test-reports) as a badge into a gist,
+# on pushes to main only. Call it with `needs:` on that job.
+
+name: Tests count badge
+
+on:
+  workflow_call:
+    inputs:
+      badge-prefix:
+        description: The badge file is named <prefix>-tests-count-badge.json.
+        required: true
+        type: string
+      gist-id:
+        description: Gist holding the badge files.
+        required: true
+        type: string
+    secrets:
+      gist-token:
+        description: Token allowed to write the gist (gist scope).
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  badge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-reports
+
+      - name: Update the tests count badge
+        uses: $/actions/tests-count-badge
+        with:
+          badge-prefix: ${{ inputs.badge-prefix }}
+          gist-id: ${{ inputs.gist-id }}
+          gist-token: ${{ secrets.gist-token }}

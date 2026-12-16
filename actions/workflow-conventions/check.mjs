@@ -2,10 +2,11 @@
 //
 // Shared = taken from a solidora repository whose name starts with "_" (solidora/_workflows,
 // solidora/_shared-spec, ...). In the Actions log and the checks list, a shared step or job must
-// read "[solidora/<repository>] ...", so it stands apart from the repository's own ones:
+// read "<prefix> ...", the short prefix of its repository below, so it stands apart from the
+// repository's own ones:
 // - a step using a shared action, and a job calling a shared reusable workflow, carry the prefix;
 // - a shared action of solidora/_workflows carries its canonical name below, the same everywhere;
-// - a local step or job never carries a "[solidora/" prefix.
+// - a local step or job never carries any of these prefixes.
 // Inside a shared repository itself, nothing is shared: its own steps keep plain names.
 //
 // Pins: every shared ref is a full commit SHA on that repository's main (so a re-run replays
@@ -17,12 +18,22 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMap, isSeq, LineCounter, parseDocument } from "yaml";
 
+// The short prefix of each shared repository's steps and jobs.
+const prefixes = {
+  _workflows: "[shared]",
+  "_shared-spec": "[spec]",
+};
+
 // One name per shared action, wherever it runs.
 const canonical = {
   "workflow-conventions": "Check workflow conventions",
   "workspace-conventions": "Check workspace conventions",
   "typescript-floor": "Check types on the TypeScript floor",
-  "fallow-quality": "Analyze code quality (fallow)",
+  build: "Build",
+  "restore-build": "Restore the build",
+  "save-test-reports": "Save the test reports",
+  fallow: "Run fallow",
+  mutation: "Run mutation testing",
   "upload-codecov": "Upload coverage to Codecov",
   "tests-count-badge": "Update the tests count badge",
   "release-context": "Detect the release context",
@@ -81,12 +92,16 @@ for (const file of files) {
       }
     }
     if (!from) {
-      if (typeof name === "string" && name.startsWith("[solidora/")) {
-        report(nameNode, `${what} "${name}" runs nothing shared: drop its "[solidora/...]" prefix`);
-      }
+      // "[solidora/" is the former prefix: flagged too, so a leftover cannot pass for a local name.
+      const taken = typeof name === "string" && [...Object.values(prefixes).map((p) => `${p} `), "[solidora/"].find((p) => name.startsWith(p));
+      if (taken) report(nameNode, `${what} "${name}" runs nothing shared: drop its "${taken.trim()}" prefix`);
       return;
     }
-    const prefix = `[solidora/${from.repository}] `;
+    if (!(from.repository in prefixes)) {
+      report(owner, `${what} uses solidora/${from.repository}, which has no prefix yet: declare one in solidora/_workflows actions/workflow-conventions`);
+      return;
+    }
+    const prefix = `${prefixes[from.repository]} `;
     const wanted = expected ? `${prefix}${expected}` : undefined;
     if (typeof name !== "string") {
       report(owner, `${what} using ${uses} needs a name${wanted ? `: "${wanted}"` : ` starting with "${prefix}"`}`);

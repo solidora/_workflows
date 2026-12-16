@@ -2,7 +2,7 @@
 # repositories, for any repo. See actions/workflow-conventions for the rules.
 #
 # A reusable workflow rather than only the action, so the caller's job is itself shared and
-# reads "[solidora/_workflows] ..." in the checks list like the other shared jobs.
+# reads "[shared] ..." in the checks list like the other shared jobs.
 
 name: Check workflow conventions
 
