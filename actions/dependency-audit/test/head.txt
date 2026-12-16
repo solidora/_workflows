@@ -1,0 +1,19 @@
+bun audit v1.4.4 (38afee6c8)
+
+cross-spawn@7.1.0
+  workspace:website > jest > @jest/core > jest-changed-files > execa > cross-spawn
+  high: cross-spawn: Command injection on Windows when the command is not a plain program name or path (>=7.0.0 <7.1.1) - https://github.com/advisories/GHSA-w3gc-668g-rf8f
+
+minimatch@11.0.8
+  workspace:@solidora/time-benchmark > rimraf > glob > minimatch
+  workspace:website > jest > jest-cli > @jest/core > jest-runtime > glob > minimatch
+  low: minimatch: Proto Key Bypasses Cache-Key Weighting in minimatch's Shared Matcher Cache (>=11.0.6 <=11.0.9) - https://github.com/advisories/GHSA-3924-r96c-gp9w
+
+semver@7.8.5, 6.3.2
+  workspace:website > jest > jest-cli > @jest/core > @jest/reporters > @jest/transform > @babel/core > semver
+  moderate: node-semver has Regular Expression Denial of Service (ReDoS) in range parsing (>=7.0.0 <7.8.6) - https://github.com/advisories/GHSA-rfgr-cjwv-66j6
+
+3 vulnerabilities (1 high, 1 moderate, 1 low)
+
+  bun audit fix           upgrade the vulnerable packages within their ranges
+  bun audit fix --latest  also cross major versions
