@@ -50,7 +50,8 @@ jobs:
 
       # Called directly, not through `vp run`: no task cache, so npm sees the whole environment,
       # OIDC token included. From the repository root: outside a project, vp assumes pnpm, skips
-      # staging and still exits 0, so the step also requires npm's "(staged)" line.
+      # staging and still exits 0, so the step also requires npm's "(staged)" line, which a real
+      # stage prints as "(staged with id <id>)".
       - name: Stage ${{ matrix.path }} on npm
         env:
           PACKAGE_PATH: ${{ matrix.path }}
@@ -65,7 +66,7 @@ jobs:
           fi
           if [ "$DRY_RUN" = true ]; then flags=(--dry-run); else flags=(--provenance); fi
           vp pm stage publish "${tarballs[0]}" "${flags[@]}" 2>&1 | tee "$RUNNER_TEMP/npm-stage.log"
-          if ! grep -q ' (staged)$' "$RUNNER_TEMP/npm-stage.log"; then
+          if ! grep -qE ' \(staged( with id [^)]+)?\)$' "$RUNNER_TEMP/npm-stage.log"; then
             echo "::error::npm did not report ${tarballs[0]} as staged"
             exit 1
           fi
