@@ -2,8 +2,9 @@
 #
 # Kept apart from the code checks: the caller runs it on opened, reopened and edited, with its own
 # concurrency group, so an edit neither cancels a code run nor replaces its checks as the
-# workflow's latest run. Edits that leave the title alone (the description, Dependabot's notes)
-# skip the job.
+# workflow's latest run. Every edit lints the current title, even one that left it alone: a newer
+# edit cancels the run in progress, so only the latest run's result counts, and it must be a real
+# check, not a skip.
 
 name: Pull request edited
 
@@ -16,7 +17,6 @@ permissions:
 jobs:
   lint:
     name: Lint the pull request title
-    if: github.event.action != 'edited' || github.event.changes.title
     uses: $/.github/workflows/lint-commits.yml
     with:
       scope: title
