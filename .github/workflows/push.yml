@@ -1,0 +1,32 @@
+name: Push
+
+# The tests of the actions that have some, on every pushed commit: Dependabot bumps of a locked
+# library (release-please) run them too.
+on:
+  push:
+    branches: "**"
+
+concurrency:
+  group: push-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test-actions:
+    name: Test the actions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Run each action's tests
+        run: |
+          for manifest in actions/*/package.json; do
+            dir=$(dirname "$manifest")
+            jq -e '.scripts.test' "$manifest" > /dev/null || continue
+            echo "::group::$dir"
+            npm ci --prefix "$dir" --ignore-scripts --no-audit --no-fund
+            npm test --prefix "$dir"
+            echo "::endgroup::"
+          done

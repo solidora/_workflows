@@ -1,0 +1,31 @@
+name: Run release-please
+description: >-
+  Creates the GitHub releases of a merged release PR, then opens or updates the release PR, with
+  workspace peer ranges kept in step (see lib/peer-ranges.mjs). Reads the checked-out branch.
+  The config is release-please-config.hotfix.json on hotfix branches, release-please-config.json
+  otherwise; the manifest is .release-please-manifest.json.
+
+inputs:
+  token:
+    description: Token with contents, pull-requests and issues write access.
+    required: true
+
+outputs:
+  releases_created:
+    description: true when this run created at least one GitHub release.
+    value: ${{ steps.run.outputs.releases_created }}
+  paths_released:
+    description: JSON array of the package paths released by this run.
+    value: ${{ steps.run.outputs.paths_released }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: npm ci --prefix "$GITHUB_ACTION_PATH" --ignore-scripts --no-audit --no-fund
+    - id: run
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        TARGET_BRANCH: ${{ github.ref_name }}
+      run: node "$GITHUB_ACTION_PATH/run.mjs"

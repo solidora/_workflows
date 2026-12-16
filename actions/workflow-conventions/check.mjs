@@ -28,6 +28,8 @@ const canonical = {
   "release-context": "Detect the release context",
   "issue-lifecycle": "Track issues through releases",
   "setup-ts": "Set up the TypeScript toolchain",
+  "release-please": "Run release-please",
+  "publish-order": "Plan the publish order",
 };
 
 const dir = join(".github", "workflows");
