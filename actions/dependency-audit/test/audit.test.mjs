@@ -29,7 +29,8 @@ test("advisories already on the base are existing, report only", () => {
   const lines = annotations(rows);
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^::warning title=3 existing advisories%2C report only::cross-spawn \(high\)/);
-  assert.match(summary(rows), /introduces no advisory; 3 already on the base branch/);
+  assert.match(summary(rows), /introduces no advisory; 3 already on the base \(report only\)/);
+  assert.match(summary(rows, "abc1234"), /3 already on the base \(abc1234\) \(report only\)/);
 });
 
 test("advisories missing from the base are new and come first", () => {
@@ -38,7 +39,7 @@ test("advisories missing from the base are new and come first", () => {
   const lines = annotations(rows);
   assert.equal(lines.length, 3);
   assert.match(lines[0], /^::error title=New high advisory in cross-spawn::/);
-  assert.match(summary(rows), /introduces 3 advisories; 0 already on the base branch/);
+  assert.match(summary(rows), /introduces 3 advisories; 0 already on the base/);
 
   const mixed = classify(head, { advisories: { semver: JSON.parse(fixture("head.json")).semver }, text: "" });
   assert.deepEqual(

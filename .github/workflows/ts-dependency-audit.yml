@@ -1,0 +1,35 @@
+# Audits the whole dependency tree of the pushed commit with bun audit, which reads bun.lock
+# (GitHub's dependency graph does not). Runs in the caller's push workflow, so its table sits in
+# the same run summary as the other push checks.
+#
+# The base is the previous commit on the default branch, where any other branch left the default
+# branch, or the pull request's base when the caller's pull request workflow runs it. Fails on
+# the advisories the commit introduces; the ones already on the base are reported, never blocking:
+# they sit in build tooling, which never reaches a published package (providers have no runtime
+# dependencies).
+
+name: Dependency audit (TypeScript)
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      # Full history without file contents, to find the base; only the two commits audited are
+      # checked out in full.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - name: Audit dependencies
+        uses: $/actions/dependency-audit

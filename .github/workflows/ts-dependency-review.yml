@@ -1,14 +1,8 @@
-# Checks the dependencies of a pull request, in two complementary steps.
-#
-# - bun audit reads bun.lock, so it sees the whole tree, transitive dependencies included. It
-#   fails on the advisories the pull request introduces and reports the ones already on the base
-#   branch, never blocking on them: those sit in build tooling, which never reaches a published
-#   package (providers have no runtime dependencies). Both kinds land in one table in the job
-#   summary.
-# - dependency-review-action covers what bun audit does not: licenses, OpenSSF Scorecard and the
-#   actions the workflows use. GitHub's dependency graph does not read bun.lock, so it only sees
-#   the direct dependencies of each package.json. Needs the dependency graph enabled on the
-#   calling repo.
+# Reviews the dependency changes of a pull request with dependency-review-action: licenses,
+# OpenSSF Scorecard and the actions the workflows use. GitHub's dependency graph does not read
+# bun.lock, so it only sees the direct dependencies of each package.json; the whole tree is
+# audited by ts-dependency-audit.yml in the caller's push workflow. Needs the dependency graph
+# enabled on the calling repo.
 
 name: Dependency review (TypeScript)
 
@@ -22,17 +16,5 @@ jobs:
   review:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-
-      - name: Audit dependencies
-        uses: $/actions/dependency-audit
-        with:
-          base-sha: ${{ github.event.pull_request.base.sha }}
-
       - name: Review dependencies this pull request adds
-        if: ${{ !cancelled() }}
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1

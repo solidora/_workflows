@@ -1,14 +1,17 @@
 name: Audit dependencies
 description: >-
-  Runs bun audit on the checked-out pull request and on its base commit, which bun audit reads
-  from bun.lock without installing anything. Writes a table of every advisory to the job summary,
-  fails on the advisories the pull request introduces, and reports the ones already on the base
-  as a warning. Needs Bun on the PATH and a checkout with the base commit reachable from origin.
+  Runs bun audit on the checked-out commit and on a base commit, which bun audit reads from
+  bun.lock without installing anything. Writes a table of every advisory to the job summary,
+  fails on the advisories the commit introduces, and reports the ones already on the base as a
+  warning. Without a base-sha, the base is found from the event: the base of a pull request, the
+  previous commit of a push to the default branch, or where any other branch left the default
+  branch. Needs Bun on the PATH and a checkout with full history (blobs may be filtered out).
 
 inputs:
   base-sha:
-    description: The commit to compare against, the base of the pull request.
-    required: true
+    description: The commit to compare against. Empty to find it from the event.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -17,8 +20,33 @@ runs:
       env:
         BASE_SHA: ${{ inputs.base-sha }}
         BASE_DIR: ${{ runner.temp }}/dependency-audit-base
+        EVENT_NAME: ${{ github.event_name }}
+        PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        BEFORE: ${{ github.event.before }}
+        REF_NAME: ${{ github.ref_name }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: |
-        git fetch --no-tags --depth=1 origin "$BASE_SHA"
+        if [ -z "$BASE_SHA" ]; then
+          if [ "$EVENT_NAME" = pull_request ]; then
+            BASE_SHA=$PR_BASE_SHA
+          elif [ "$REF_NAME" = "$DEFAULT_BRANCH" ]; then
+            # The commit before this push, or the parent when that one is unknown (first push,
+            # force-push).
+            if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              BASE_SHA=$BEFORE
+            else
+              BASE_SHA=$(git rev-parse HEAD^)
+            fi
+          else
+            git fetch --no-tags --filter=blob:none origin "$DEFAULT_BRANCH"
+            BASE_SHA=$(git merge-base HEAD FETCH_HEAD)
+          fi
+        fi
+        echo "Comparing with $BASE_SHA"
+        export BASE_SHA
+        # A pull request's base may be missing from a shallow checkout. Never fetch with --depth
+        # into a full history: that would make it shallow from the base on.
+        git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BASE_SHA"
         git worktree add --detach "$BASE_DIR" "$BASE_SHA"
         trap 'git worktree remove --force "$BASE_DIR"' EXIT
         node "$GITHUB_ACTION_PATH/audit.mjs" . "$BASE_DIR"
