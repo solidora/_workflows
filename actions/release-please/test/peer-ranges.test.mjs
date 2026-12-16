@@ -100,7 +100,8 @@ test("a breaking core release releases the adapter inside the same PR, and the g
   const adapter = planned[2];
   assert.deepEqual((await packageJsonAfter(root, adapter)).peerDependencies, { "@x/time": "^0.2.0", dayjs: "^1.8.0" });
   assert.equal((await packageJsonAfter(root, adapter)).version, "0.1.1");
-  assert.match(adapter.pullRequest.body.releaseData[0].notes, /accept @x\/time \^0\.2\.0 as peer dependency/);
+  assert.match(adapter.pullRequest.body.releaseData[0].notes, /\* accept @x\/time \^0\.2\.0 as peer dependency$/m);
+  assert.doesNotMatch(adapter.pullRequest.body.releaseData[0].notes, /commit\/peer-ranges/);
   assert.ok(adapter.pullRequest.updates.some((u) => u.path === ".release-please-manifest.json"));
   assert.deepEqual((await packageJsonAfter(root, planned[1])).peerDependencies, { "@x/time": "^0.2.0" });
   assert.match(planned[1].pullRequest.body.releaseData[0].notes, /### Dependencies\n\n\* accept @x\/time \^0\.2\.0/);

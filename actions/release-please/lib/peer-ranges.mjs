@@ -126,6 +126,12 @@ export class PeerRanges extends ManifestPlugin {
     ]);
     const pullRequest = await strategy.buildReleasePullRequest(commits, this.releasesByPath[path], false, this.options.labels);
     if (!pullRequest?.version) throw new Error(`release-please planned no release for ${path}`);
+    // The commit is made up: drop the link release-please renders to it.
+    const unlink = (notes) => notes.replace(/ \(\[[^\]]*\]\([^)]*\/commit\/peer-ranges\)\)/g, "");
+    for (const update of pullRequest.updates) {
+      if (update.updater instanceof Changelog) update.updater.changelogEntry = unlink(update.updater.changelogEntry);
+    }
+    for (const data of pullRequest.body.releaseData) data.notes = unlink(data.notes);
     pullRequest.updates.push({
       path: this.options.manifestPath,
       createIfMissing: false,
