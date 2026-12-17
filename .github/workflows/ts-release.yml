@@ -189,7 +189,9 @@ jobs:
   notify-website:
     name: Notify the website
     needs: attach-release-artifacts
-    if: github.ref_name == 'main'
+    # A bare condition implies success(), which a skipped job further up (publish-first when no
+    # package has released dependencies) turns false, so it has to be spelled out.
+    if: ${{ !cancelled() && needs.attach-release-artifacts.result == 'success' && github.ref_name == 'main' }}
     uses: $/.github/workflows/notify-website.yml
     with:
       tags: ${{ needs.attach-release-artifacts.outputs.tags }}
