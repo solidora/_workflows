@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 // The aligned base level of every solidora JS/TS package (org policy, not per repo).
-const ENGINES = { node: ">=20.4.0", bun: ">=1.0.23", deno: ">=1.43" };
+const ENGINES = { node: ">=20.4.0", bun: ">=1.1.27", deno: ">=1.43" };
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 const packages = readdirSync("packages", { withFileTypes: true })
