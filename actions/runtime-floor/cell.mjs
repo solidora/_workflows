@@ -137,25 +137,31 @@ const FIREFOX_PREFS = Object.entries({
 // Serves browser/ and collects the first outcome each page posts; one fresh profile per scenario.
 async function runInBrowser() {
   const outcomes = new Map();
+  // Only what prepare wrote: the page and one module per scenario.
+  const served = new Set(["run.html", ...plan.scenarios.map((scenario) => `${scenario}.mjs`)]);
   const server = createServer((request, response) => {
     if (request.method === "POST" && request.url === "/result") {
       let body = "";
       request.on("data", (chunk) => (body += chunk));
       request.on("end", () => {
-        const outcome = JSON.parse(body);
-        outcomes.get(outcome.scenario)?.(outcome);
+        try {
+          const outcome = JSON.parse(body);
+          const settle = plan.scenarios.includes(outcome?.scenario) ? outcomes.get(outcome.scenario) : undefined;
+          if (typeof settle === "function") settle(outcome);
+        } catch {
+          // Not an outcome from run.html.
+        }
         response.end();
       });
       return;
     }
-    const path = new URL(request.url, "http://localhost").pathname;
-    try {
-      const file = readFileSync(join(here, "browser", path.slice(1)));
-      response.writeHead(200, { "content-type": path.endsWith(".html") ? "text/html" : "text/javascript" });
-      response.end(file);
-    } catch {
+    const name = new URL(request.url, "http://localhost").pathname.slice(1);
+    if (!served.has(name)) {
       response.writeHead(404).end();
+      return;
     }
+    response.writeHead(200, { "content-type": name.endsWith(".html") ? "text/html" : "text/javascript" });
+    response.end(readFileSync(join(here, "browser", name)));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
