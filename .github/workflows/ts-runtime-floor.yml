@@ -10,7 +10,8 @@
 # - Deno: ESM and CommonJS from dist (npm), the TypeScript sources, and a type check of the
 #   sources with the repository's Deno compiler options, plus packages/test-e2e/ts-floor/deno-*.ts;
 # - Cloudflare Workers: ESM from dist, bundled as wrangler does, on the pinned (latest) workerd at
-#   the oldest supported (2026-08-04) and newest compatibility dates, with no compatibility flag.
+#   the oldest supported (2026-08-04) and newest compatibility dates, with no compatibility flag;
+# - Chrome and Firefox: ESM from dist, bundled for browsers, in headless Chrome 137 and Firefox 141.
 # Each cell first checks it runs the floor version and that every entry resolves to the file it
 # must load. The report job sums every cell up in one table: make it the required check.
 #
@@ -79,6 +80,8 @@ jobs:
           - { runtime: deno, kind: ts }
           - { runtime: deno, kind: check }
           - { runtime: workerd, kind: mjs }
+          - { runtime: chrome, kind: mjs }
+          - { runtime: firefox, kind: mjs }
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -135,4 +138,4 @@ jobs:
         with:
           step: report
           results: ${{ runner.temp }}/runtime-floor-results
-          cells: node-mjs,node-cjs,bun-mjs,bun-cjs,bun-ts,deno-mjs,deno-cjs,deno-ts,deno-check,workerd-mjs
+          cells: node-mjs,node-cjs,bun-mjs,bun-cjs,bun-ts,deno-mjs,deno-cjs,deno-ts,deno-check,workerd-mjs,chrome-mjs,firefox-mjs

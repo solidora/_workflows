@@ -1,7 +1,8 @@
 name: Runtime floor
 description: >-
   Smoke-tests the built packages on the oldest Node, Bun and Deno their engines field supports,
-  and as Cloudflare Workers on workerd at the oldest and newest compatibility dates.
+  as Cloudflare Workers on workerd at the oldest and newest compatibility dates, and in the oldest
+  supported Chrome and Firefox.
   The steps of the ts-runtime-floor.yml reusable workflow: prepare builds a consumer project from
   the packed packages and the e2e smoke scenarios, cell runs them on one runtime and code kind,
   report sums the cells up.
@@ -15,7 +16,7 @@ inputs:
     required: false
     default: ""
   runtime:
-    description: node, bun, deno or workerd (cell).
+    description: node, bun, deno, workerd, chrome or firefox (cell).
     required: false
     default: ""
   kind:
@@ -75,6 +76,16 @@ runs:
           workerd)
             npm ci --prefix "$GITHUB_ACTION_PATH" --ignore-scripts --no-audit --no-fund --loglevel=error
             WORKERD="$GITHUB_ACTION_PATH/node_modules/.bin/workerd" node cell.mjs workerd "$KIND" ;;
+          # Any Node runs the cell; @puppeteer/browsers installs the floor version from plan.json.
+          chrome|firefox)
+            npm ci --prefix "$GITHUB_ACTION_PATH" --ignore-scripts --no-audit --no-fund --loglevel=error
+            floor=$(node -p "require('./plan.json').floors.$RUNTIME")
+            if [ "$RUNTIME" = chrome ]; then spec="chrome-headless-shell@$floor"; else spec="firefox@stable_$floor.0"; fi
+            # Prints "<browser>@<build id> <path to the binary>".
+            installed=$("$GITHUB_ACTION_PATH/node_modules/.bin/browsers" install "$spec" --path "$RUNNER_TEMP/browsers" | tail -n 1)
+            version=${installed%% *}
+            version=${version#*@}
+            BROWSER=${installed#* } BROWSER_VERSION=${version#stable_} node cell.mjs "$RUNTIME" "$KIND" ;;
           deno)
             # The import map sends package names to the sources: only for the cells that run them.
             map=()

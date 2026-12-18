@@ -2,6 +2,7 @@
   "private": true,
   "description": "Pinned tools of the runtime-floor action, bumped by Dependabot.",
   "devDependencies": {
+    "@puppeteer/browsers": "3.3.3",
     "esbuild": "0.28.2",
     "workerd": "1.20261216.1"
   }
