@@ -1,6 +1,7 @@
 name: Runtime floor
 description: >-
-  Smoke-tests the built packages on the oldest Node, Bun and Deno their engines field supports.
+  Smoke-tests the built packages on the oldest Node, Bun and Deno their engines field supports,
+  and as Cloudflare Workers on workerd at the oldest and newest compatibility dates.
   The steps of the ts-runtime-floor.yml reusable workflow: prepare builds a consumer project from
   the packed packages and the e2e smoke scenarios, cell runs them on one runtime and code kind,
   report sums the cells up.
@@ -14,7 +15,7 @@ inputs:
     required: false
     default: ""
   runtime:
-    description: node, bun or deno (cell).
+    description: node, bun, deno or workerd (cell).
     required: false
     default: ""
   kind:
@@ -70,6 +71,10 @@ runs:
           # import.meta.resolve needs a flag before Node 20.6.
           node) node --experimental-import-meta-resolve --no-warnings cell.mjs node "$KIND" ;;
           bun) bun cell.mjs bun "$KIND" ;;
+          # Any Node runs the cell; workerd, pinned here and bumped by Dependabot, runs the scenarios.
+          workerd)
+            npm ci --prefix "$GITHUB_ACTION_PATH" --ignore-scripts --no-audit --no-fund --loglevel=error
+            WORKERD="$GITHUB_ACTION_PATH/node_modules/.bin/workerd" node cell.mjs workerd "$KIND" ;;
           deno)
             # The import map sends package names to the sources: only for the cells that run them.
             map=()

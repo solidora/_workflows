@@ -1,6 +1,10 @@
 // Runs INSIDE the runtime under test (Node, Bun or Deno at its floor version), from the consumer
 // project prepare.mjs built: plain ES2022 that all three understand.
 //   <runtime> cell.mjs <runtime> <kind>     kind: mjs | cjs | ts | check (deno only)
+// The workerd cell runs on any Node instead, with WORKERD set to the workerd binary:
+//   node cell.mjs workerd mjs
+// It runs each bundled scenario under `workerd test` at the oldest and the newest compatibility
+// date (plan floors.workerd and the binary's own date).
 // Preflight first: the runtime is the floor version, and every package entry resolves to the
 // file this code kind must load (dist for mjs/cjs, sources for ts and check). Then each scenario
 // runs in its own process, passing on exit 0; the check kind type-checks every entry instead.
@@ -16,11 +20,20 @@ const here = dirname(fileURLToPath(import.meta.url));
 const [runtime, kind] = process.argv.slice(2);
 const cell = `${runtime}-${kind}`;
 const plan = JSON.parse(readFileSync(join(here, "plan.json"), "utf8"));
-const version =
-  typeof Deno !== "undefined" ? Deno.version.deno : typeof Bun !== "undefined" ? Bun.version : process.versions.node;
+const workerd = runtime === "workerd" ? process.env.WORKERD : undefined;
+// "workerd 2026-12-16": the binary names the newest compatibility date it supports.
+const workerdDate = workerd && /\d{4}-\d{2}-\d{2}/.exec(spawnSync(workerd, ["--version"], { encoding: "utf8" }).stdout ?? "")?.[0];
+const version = workerd
+  ? workerdDate ?? "unknown"
+  : typeof Deno !== "undefined" ? Deno.version.deno : typeof Bun !== "undefined" ? Bun.version : process.versions.node;
 const result = { cell, runtime, kind, version, floor: plan.floors[runtime], preflight: [], loaded: [], scenarios: [] };
 
-if (version !== result.floor && !version.startsWith(`${result.floor}.`)) {
+if (runtime === "workerd") {
+  // Cloudflare always runs its latest runtime: no old binary to check, only that it runs.
+  if (!workerd) result.preflight.push("WORKERD does not name the workerd binary");
+  else if (!workerdDate) result.preflight.push(`${workerd} --version printed no compatibility date`);
+  if (kind !== "mjs") result.preflight.push(`workerd runs the mjs kind only, got ${kind}`);
+} else if (version !== result.floor && !version.startsWith(`${result.floor}.`)) {
   result.preflight.push(`running ${runtime} ${version}, expected the floor ${result.floor}`);
 }
 
@@ -28,6 +41,12 @@ const fileKind = kind === "check" ? "ts" : kind;
 const requireHere = createRequire(join(here, "package.json"));
 const toPath = (resolved) => (String(resolved).startsWith("file:") ? fileURLToPath(resolved) : String(resolved));
 async function resolveEntry(specifier) {
+  // Resolved at bundle time by prepare, under the conditions wrangler uses.
+  if (runtime === "workerd") {
+    const file = plan.entries.find((entry) => entry.specifier === specifier)?.workerd;
+    if (!file) throw new Error("not resolved by the Worker bundle build");
+    return join(here, file);
+  }
   if (kind === "cjs") return requireHere.resolve(specifier);
   if (kind === "ts" && runtime === "bun") return Bun.resolveSync(specifier, join(here, "ts", "scenarios"));
   // Deno applies the import map passed to this process. Older Bun returns a promise.
@@ -65,9 +84,9 @@ function firstError(output) {
   return (at === -1 ? lines.filter(Boolean).at(-1) ?? "" : lines.slice(at, at + 2).join(" ")).trim();
 }
 
-function run(name, args) {
+function run(name, args, executable = process.execPath) {
   const started = Date.now();
-  const child = spawnSync(process.execPath, args, { cwd: here, encoding: "utf8", timeout: 120_000 });
+  const child = spawnSync(executable, args, { cwd: here, encoding: "utf8", timeout: 120_000 });
   const output = `${child.stderr ?? ""}${child.stdout ?? ""}${child.error ? `\n${child.error}` : ""}`.trim();
   const passed = child.status === 0;
   result.scenarios.push({
@@ -84,6 +103,17 @@ if (result.preflight.length === 0) {
     // declarations a Deno user is documented to provide (ts-floor/deno-*.ts).
     const files = [...plan.entries.filter((entry) => entry.ts).map((entry) => entry.ts), ...plan.checkFiles];
     run("deno check", ["check", "--unstable-byonm", `--config=${join(here, "ts", "deno-check.json")}`, importMap, ...files]);
+  } else if (runtime === "workerd") {
+    // One Worker per scenario and date, with no compatibility flag (no nodejs_compat).
+    for (const scenario of plan.scenarios) {
+      for (const date of [...new Set([result.floor, workerdDate])]) {
+        const dir = join(here, "workerd", `${scenario}-${date}`);
+        mkdirSync(dir, { recursive: true });
+        const config = { main: `../${scenario}.mjs`, compatibility_date: date, no_bundle: true };
+        writeFileSync(join(dir, "wrangler.json"), `${JSON.stringify(config, null, 2)}\n`);
+        run(`${scenario} @ ${date}`, ["test", join(dir, "wrangler.json")], workerd);
+      }
+    }
   } else {
     for (const scenario of plan.scenarios) run(scenario, command(scenario));
   }
