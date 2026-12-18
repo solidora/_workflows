@@ -26,7 +26,4 @@ jobs:
             .fallow/mutation/results.json
             .fallow/mutation/dry-runs.json
           key: mutation-results-keepalive
-          # TEMPORARY: fallow-mutation- is the old prefix, kept until those entries expire.
-          restore-keys: |
-            mutation-results-
-            fallow-mutation-
+          restore-keys: mutation-results-
