@@ -1,0 +1,32 @@
+name: Report the website status
+description: >-
+  Waits for the website run that notify-website started, then writes a table to the job summary:
+  the site run, the API pages it generated, the guide check and the deploy, from the run's jobs
+  and its website-status artifact. Anything wrong is a warning annotation, never a failure: the
+  release itself is already done.
+
+inputs:
+  run-id:
+    description: The website run to wait for.
+    required: true
+  website:
+    description: Repository that runs it.
+    required: true
+  token:
+    description: Token with Actions read on the website repo.
+    required: true
+  timeout-minutes:
+    description: How long to wait for the run before reporting it as unfinished.
+    required: false
+    default: "15"
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        RUN_ID: ${{ inputs.run-id }}
+        WEBSITE: ${{ inputs.website }}
+        GH_TOKEN: ${{ inputs.token }}
+        TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
+      run: node "$GITHUB_ACTION_PATH/status.mjs"
