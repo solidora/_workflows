@@ -9,9 +9,10 @@
 // - a local step or job never carries any of these prefixes.
 // Inside a shared repository itself, nothing is shared: its own steps keep plain names.
 //
-// Pins: every shared ref is a full commit SHA on that repository's main (so a re-run replays
-// exactly, and the commit stays reachable once a squash-merged branch is deleted), and a
-// repository pins one SHA per shared repository across all its workflows. Only a definite answer
+// Refs: solidora/_workflows is used at @main until its v1, so every merged change reaches the
+// providers without a repin. Every other shared ref is a full commit SHA on that repository's
+// main (so a re-run replays exactly, and the commit stays reachable once a squash-merged branch is
+// deleted), and a repository pins one SHA per shared repository across all its workflows. Only a definite answer
 // fails: a SHA GitHub does not know or that is off main. An unreachable API only warns, so a
 // re-run of an old job never turns red for a GitHub hiccup.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -54,6 +55,11 @@ let checked = 0;
 // repository -> sha -> places it is pinned
 const pins = new Map();
 
+// Shared repositories used at a branch rather than a pinned SHA.
+const followed = {
+  _workflows: "main",
+};
+
 // "solidora/_workflows/actions/x@sha" -> { repository: "_workflows", path: "actions/x" }
 function shared(uses) {
   const match = /^solidora\/(_[\w.-]+)(?:\/([^@]*))?@(\S+)$/i.exec(String(uses ?? ""));
@@ -84,7 +90,10 @@ for (const file of files) {
     checked++;
     if (from) {
       const usesNode = owner.get("uses", true);
-      if (!/^[0-9a-f]{40}$/.test(from.ref)) {
+      const branch = followed[from.repository];
+      if (branch) {
+        if (from.ref !== branch) report(usesNode, `${what} uses solidora/${from.repository} at "${from.ref}": use @${branch}, so every merged change applies without a repin`);
+      } else if (!/^[0-9a-f]{40}$/.test(from.ref)) {
         report(usesNode, `${what} pins solidora/${from.repository} at "${from.ref}": pin a full commit SHA, so a re-run replays the same code`);
       } else {
         if (!pins.has(from.repository)) pins.set(from.repository, new Map());
@@ -176,6 +185,7 @@ for (const [repository, shas] of pins) {
 }
 
 const pinned = [...pins].map(([repository, shas]) => `solidora/${repository}@${[...shas.keys()].map((s) => s.slice(0, 7)).join("|")}`);
+for (const [repository, branch] of Object.entries(followed)) pinned.push(`solidora/${repository}@${branch}`);
 console.log(`Checked ${checked} jobs and steps in ${files.length} workflow file(s); pins: ${pinned.join(", ") || "none"}.`);
 if (errors > 0) {
   console.log(`::error title=workflow-conventions::${errors} violation(s), see the annotations`);
