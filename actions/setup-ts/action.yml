@@ -51,6 +51,13 @@ runs:
       with:
         deno-version: v2.x
 
+    # TEMPORARY (2026-12-19): lets `deno publish --dry-run` resolve @solidora/core 0.1.1, published
+    # less than 24 hours ago (Deno 2.9's default minimum dependency age). Deno reads ~/.npmrc for
+    # JSR too. Remove this step on 2026-12-20.
+    - if: inputs.deno == 'true'
+      shell: bash
+      run: echo "min-release-age=0" >> "$HOME/.npmrc"
+
     - if: inputs.bun == 'true'
       uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       with:
