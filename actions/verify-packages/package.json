@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Package verification of a TypeScript provider repository. No dependencies; the lockfile is for the shared action tests.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}
