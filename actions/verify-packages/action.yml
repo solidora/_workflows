@@ -1,0 +1,28 @@
+name: Verify the packages
+description: >-
+  Runs the repository's verify-packages script with this action's copy of verify.mjs: packs
+  every package of release-please-config.json (or takes the tarballs a release already packed)
+  and checks the tarball contents, imports and requires from a consumer-like install, runtime
+  dependencies, peer ranges between the repository's packages, LICENSE copies and the release
+  config. The script passes its own options (--allow-dependency). Needs the packages built.
+
+inputs:
+  tarballs:
+    description: A folder with one subfolder per package holding its packed tarball. Empty to pack.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SOLIDORA_VERIFY_PACKAGES: ${{ github.action_path }}/verify.mjs
+        TARBALLS: ${{ inputs.tarballs }}
+      run: |
+        # --no-cache: a cached vp task gets only allowlisted variables, so the path would not reach it.
+        if [ -n "$TARBALLS" ]; then
+          vp run --no-cache verify-packages --tarballs "$TARBALLS"
+        else
+          vp run --no-cache verify-packages
+        fi
