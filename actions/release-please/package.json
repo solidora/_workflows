@@ -6,7 +6,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "release-please": "17.12.1",
+    "release-please": "17.13.1",
     "semver": "7.8.6"
   }
 }
