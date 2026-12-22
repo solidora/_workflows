@@ -1,5 +1,6 @@
 # Mutation testing with fallow, on the built packages of the caller's build job (ts-build.yml),
-# with a results cache that only main writes. Updates the mutation score badge on pushes to main.
+# with a results cache that only main writes. Updates the mutation score badge on pushes to main,
+# and fails when the score is below 90%.
 # Needs no test reports: fallow runs the tests against each mutant itself.
 
 name: Mutation testing (TypeScript)

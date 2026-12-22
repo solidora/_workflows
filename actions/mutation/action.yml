@@ -1,8 +1,9 @@
 name: Mutation testing
 description: >-
   Runs the repo's own fallow mutation testing (a "mutation" vp task writing
-  reports/mutation/fallow.json) with a results cache, and updates the mutation score badge on
-  pushes to main. Only main writes the cache; every other run restores main's latest results.
+  reports/mutation/fallow.json) with a results cache, updates the mutation score badge on pushes
+  to main, and fails when the score is below 90%. Only main writes the cache; every other run
+  restores main's latest results.
 
 inputs:
   badge-prefix:
@@ -67,3 +68,15 @@ runs:
         filename: ${{ inputs.badge-prefix }}-mutation-score-badge.json
         gist-id: ${{ inputs.gist-id }}
         token: ${{ inputs.gist-token }}
+
+    # Last, so a score below the minimum still saves the cache and updates the badge.
+    - name: Check the mutation score
+      shell: bash
+      env:
+        SCORE: ${{ steps.mutation-score.outputs.score }}
+        MIN_SCORE: 90
+      run: |
+        if ! awk -v score="$SCORE" -v min="$MIN_SCORE" 'BEGIN { exit !(score != "" && score + 0 >= min + 0) }'; then
+          echo "::error::The mutation score is ${SCORE:-missing}%, below the minimum of $MIN_SCORE%. The surviving mutants are in reports/mutation/fallow.json (vp run mutation)."
+          exit 1
+        fi
