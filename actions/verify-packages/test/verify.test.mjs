@@ -7,6 +7,7 @@ import {
   contentProblem,
   declaredFiles,
   dependencyProblems,
+  homepageProblem,
   parseArguments,
   peerRangeProblem,
   satisfiesCaret,
@@ -69,6 +70,15 @@ test("dependencyProblems allows only the given dependencies and no optional ones
     "declares dependencies (@solidora/core) - a published package has no runtime dependency",
     "declares optionalDependencies (b) - a published package has none",
   ]);
+});
+
+test("homepageProblem accepts the website root only", () => {
+  assert.equal(homepageProblem({ homepage: "https://solidora.github.io/" }), undefined);
+  assert.equal(homepageProblem({}), 'has no homepage - set it to "https://solidora.github.io/"');
+  assert.equal(
+    homepageProblem({ homepage: "https://github.com/solidora/core-ts#readme" }),
+    'has the homepage "https://github.com/solidora/core-ts#readme" - set it to "https://solidora.github.io/"',
+  );
 });
 
 test("declaredFiles reads exports, main, types and typesVersions", () => {
