@@ -29,7 +29,8 @@
 //      `--allow-dependency` (none by default) and no optionalDependencies;
 //   9. a peer range on another package of this repository admits that package's version, its
 //      next major, or runs ahead of it;
-//  10. each package's LICENSE is byte-identical to the repository's.
+//  10. each package's LICENSE is byte-identical to the repository's;
+//  11. each package's `homepage` is the Solidora website.
 //
 // Needs the packages built first. Run it from the repository root:
 //   node verify.mjs [--allow-dependency <name>]... [--tarballs <dir>]
@@ -48,6 +49,9 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+
+/** The `homepage` of every published package, which the npm page links to. */
+const HOMEPAGE = "https://solidora.github.io/";
 
 /** Everything a published tarball is allowed to contain. */
 const ALLOWED = [/^package\.json$/, /^README\.md$/, /^LICENSE$/, /^dist\/.+$/];
@@ -143,6 +147,13 @@ export function dependencyProblems(pkg, allowed) {
     problems.push(`declares optionalDependencies (${optional.join(", ")}) - a published package has none`);
   }
   return problems;
+}
+
+/** Why the homepage of a package is wrong, or undefined when it's the website. */
+export function homepageProblem(pkg) {
+  if (pkg.homepage === HOMEPAGE) return undefined;
+  const actual = pkg.homepage === undefined ? "has no homepage" : `has the homepage "${pkg.homepage}"`;
+  return `${actual} - set it to "${HOMEPAGE}"`;
 }
 
 /** Every file the manifest of a package points at, as written there. */
@@ -258,6 +269,9 @@ export function verify(root, options) {
       if (jsr.name !== pkg.name || jsr.version !== pkg.version) {
         fail(pkg.name, `is ${pkg.version} in package.json but ${jsr.name}@${jsr.version} in deno.json, which JSR publishes`);
       }
+
+      const homepage = homepageProblem(pkg);
+      if (homepage !== undefined) fail(pkg.name, homepage);
 
       // No third-party dependency of this repository reaches a consumer: the report-only
       // dependency audit in CI rests on it.

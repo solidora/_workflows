@@ -3,8 +3,9 @@ description: >-
   Runs the repository's verify-packages script with this action's copy of verify.mjs: packs
   every package of release-please-config.json (or takes the tarballs a release already packed)
   and checks the tarball contents, imports and requires from a consumer-like install, runtime
-  dependencies, peer ranges between the repository's packages, LICENSE copies and the release
-  config. The script passes its own options (--allow-dependency). Needs the packages built.
+  dependencies, peer ranges between the repository's packages, LICENSE copies, the homepage
+  and the release config. The script passes its own options (--allow-dependency). Needs the
+  packages built.
 
 inputs:
   tarballs:
