@@ -1,0 +1,63 @@
+# Checks the repository's online playground, the playground/ folder StackBlitz opens from GitHub:
+# installs the published packages it depends on, type-checks its scripts and runs them.
+#
+# Fails when the playground is broken. A published solidora version outside the range the playground
+# asks for is only a warning: the playground can't follow a release before npm has it, and must not
+# block other changes until then.
+
+name: Playground (TypeScript)
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The major StackBlitz runs, not the repository's own Node.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # No lockfile, like a visitor's install: the newest versions in range.
+      - name: Install the published packages
+        working-directory: playground
+        run: npm install --no-package-lock --ignore-scripts --no-audit --no-fund
+
+      - name: Check types
+        uses: $/actions/typescript-floor
+        with:
+          projects: playground/tsconfig.json
+
+      - name: Run the scripts
+        working-directory: playground
+        run: npm start
+
+      - name: Report solidora versions out of range
+        working-directory: playground
+        run: |
+          # npm outdated exits 1 when it finds something, so jq judges its answer instead.
+          outdated=$(npm outdated --json || true)
+          behind=$(jq -r 'if has("error") then error(.error.summary) else to_entries[]
+            | select((.key | startswith("@solidora/")) and .value.wanted != .value.latest)
+            | "\(.key) \(.value.latest) is published, the playground is on \(.value.wanted)" end' <<< "$outdated")
+          if [ -z "$behind" ]; then
+            echo "The playground follows every published solidora version."
+            exit 0
+          fi
+          while IFS= read -r line; do
+            echo "::warning file=playground/package.json,title=Playground behind npm::$line"
+          done <<< "$behind"
+          {
+            echo "### Playground"
+            echo
+            echo "Update \`playground/package.json\` and adapt the scripts:"
+            echo
+            sed 's/^/- /' <<< "$behind"
+          } >> "$GITHUB_STEP_SUMMARY"
