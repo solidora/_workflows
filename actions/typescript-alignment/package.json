@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Compares the TypeScript versions of the solidora TypeScript repositories. No dependencies; the lockfile is for the shared action tests.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

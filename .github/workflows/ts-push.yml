@@ -65,6 +65,11 @@ jobs:
     name: Dependencies
     uses: $/.github/workflows/ts-dependency-audit.yml
 
+  # A table of the TypeScript every repository locks: warns when this one is behind, never fails.
+  typescript-alignment:
+    name: TypeScript version
+    uses: $/.github/workflows/ts-typescript-alignment.yml
+
   # Builds once; every job below restores its packages/*/dist instead of building again.
   build:
     name: Build
