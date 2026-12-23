@@ -154,7 +154,8 @@ const bundled = {};
 for (const [target, { conditions, module }] of Object.entries(targets)) {
   const options = {
     bundle: true,
-    platform: "neutral",
+    // As these tools do: it also applies the `browser` field of a package.json.
+    platform: "browser",
     conditions,
     mainFields: ["browser", "module", "main"],
     format: "esm",
