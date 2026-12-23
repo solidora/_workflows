@@ -1,0 +1,134 @@
+# Measures the benchmarks of a TypeScript repository with CodSpeed, which reports on each pull
+# request how they compare with main.
+#
+# - simulation: counts CPU instructions on GitHub's own runners. For pure computation, without noise.
+# - walltime: real time on a dedicated CodSpeed machine. For code that spends its time in system
+#   calls, which simulation leaves out. It uses the organization's monthly CodSpeed credit.
+#
+# Once that credit is used up no machine picks the walltime job up: it would stay queued and the
+# pull request would never turn green. The job is then skipped with a warning instead.
+#
+# Expects a Vite+ monorepo (see actions/setup-ts). The caller also needs `workflow_dispatch`:
+# CodSpeed uses it to measure past commits, and it is how to ask for a machine again after an
+# upgrade.
+
+name: Benchmarks (TypeScript)
+
+on:
+  workflow_call:
+    inputs:
+      simulation:
+        description: Command running the benchmarks to measure in simulation mode. Empty for none.
+        required: false
+        default: ""
+        type: string
+      walltime:
+        description: Command running the benchmarks to measure in walltime mode. Empty for none.
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  simulation:
+    name: Simulation
+    if: inputs.simulation != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # CodSpeed authenticates the upload through GitHub OIDC, so it needs no token secret.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up the TypeScript toolchain
+        uses: $/actions/setup-ts
+
+      - uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
+        with:
+          mode: simulation
+          run: ${{ inputs.simulation }}
+
+  # CodSpeed documents no way to read the credit left, so this reads the "CodSpeed Macro Runners"
+  # check it leaves on the commits of the caller's earlier runs. The first run after the credit
+  # ends therefore still waits for a machine. The credit renews each month, so only this month's
+  # runs count.
+  credit:
+    name: CodSpeed credit
+    if: inputs.walltime != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # The caller's earlier runs.
+      actions: read
+      # The check CodSpeed left on their commits.
+      checks: read
+    outputs:
+      available: ${{ steps.credit.outputs.available }}
+    steps:
+      - name: Look for CodSpeed's last answer this month
+        id: credit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "Started by hand: asking CodSpeed for a machine."
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # In a reusable workflow, GITHUB_WORKFLOW_REF still names the caller's file.
+          workflow=${GITHUB_WORKFLOW_REF%%@*}
+          workflow=${workflow##*/}
+          commits=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
+            -f "created=>=$(date -u +%Y-%m-01)" -F per_page=100 \
+            --jq '[.workflow_runs[].head_sha] | reduce .[] as $sha ([]; if index([$sha]) then . else . + [$sha] end) | .[]')
+
+          # Newest commit first: the first one CodSpeed answered on has its last answer.
+          answer=
+          for commit in $commits; do
+            answer=$(gh api --method GET "repos/$GITHUB_REPOSITORY/commits/$commit/check-runs" \
+              -f "check_name=CodSpeed Macro Runners" \
+              --jq '[.check_runs[] | select(.app.slug == "codspeed")] | max_by(.started_at) // empty
+                | "\(.conclusion) \(.output.title)"')
+            if [ -n "$answer" ]; then
+              echo "CodSpeed's last answer, on $commit: $answer"
+              break
+            fi
+          done
+
+          # Any other problem, such as a missing permission, must stay visible.
+          if [[ "$answer" != action_required*credit* ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "available=false" >> "$GITHUB_OUTPUT"
+          message="CodSpeed's monthly credit is used up: walltime benchmarks are skipped until it renews next month."
+          echo "::warning title=Walltime benchmarks skipped::$message"
+          {
+            echo "### Walltime benchmarks skipped"
+            echo
+            echo "$message"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  walltime:
+    name: Walltime
+    needs: credit
+    if: needs.credit.outputs.available == 'true'
+    runs-on: codspeed-macro-x64-ryzen-9950x-ubuntu-24-04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up the TypeScript toolchain
+        uses: $/actions/setup-ts
+
+      - uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
+        with:
+          mode: walltime
+          run: ${{ inputs.walltime }}
