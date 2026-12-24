@@ -51,10 +51,12 @@ jobs:
           mode: simulation
           run: ${{ inputs.simulation }}
 
-  # CodSpeed documents no way to read the credit left, so this reads the "CodSpeed Macro Runners"
-  # check it leaves on the commits of the caller's earlier runs. The first run after the credit
-  # ends therefore still waits for a machine. The credit renews each month, so only this month's
-  # runs count.
+  # CodSpeed documents no way to read the credit left, so this looks at the caller's earlier runs,
+  # newest first: the last walltime job that got a machine, or that CodSpeed refused one with its
+  # "CodSpeed Macro Runners" check, has the answer. The job itself decides whether it got one,
+  # because CodSpeed also marks its check as a success when a job that never ran is cancelled.
+  # The first run after the credit ends therefore still waits for a machine. The credit renews
+  # each month, so only this month's runs count.
   credit:
     name: CodSpeed credit
     if: inputs.walltime != ''
@@ -82,30 +84,39 @@ jobs:
           # In a reusable workflow, GITHUB_WORKFLOW_REF still names the caller's file.
           workflow=${GITHUB_WORKFLOW_REF%%@*}
           workflow=${workflow##*/}
-          commits=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
+          runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
             -f "created=>=$(date -u +%Y-%m-01)" -F per_page=100 \
-            --jq '[.workflow_runs[].head_sha] | reduce .[] as $sha ([]; if index([$sha]) then . else . + [$sha] end) | .[]')
+            --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
 
-          # Newest commit first: the first one CodSpeed answered on has its last answer.
-          answer=
-          for commit in $commits; do
-            answer=$(gh api --method GET "repos/$GITHUB_REPOSITORY/commits/$commit/check-runs" \
-              -f "check_name=CodSpeed Macro Runners" \
-              --jq '[.check_runs[] | select(.app.slug == "codspeed")] | max_by(.started_at) // empty
-                | "\(.conclusion) \(.output.title)"')
-            if [ -n "$answer" ]; then
-              echo "CodSpeed's last answer, on $commit: $answer"
+          available=true
+          while read -r run commit; do
+            [ -n "$run" ] || continue
+            # A job no machine picked up has runner 0, and a skipped one has none.
+            runner=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+              --jq '[.jobs[] | select(any(.labels[]; startswith("codspeed-macro-"))) | .runner_id // empty]
+                | max // empty')
+            [ -n "$runner" ] || continue
+            if [ "$runner" -gt 0 ]; then
+              echo "Run $run got a machine from CodSpeed."
               break
             fi
-          done
+            # Any other refusal, such as a missing permission, must stay visible.
+            refused=$(gh api --method GET "repos/$GITHUB_REPOSITORY/commits/$commit/check-runs" \
+              -f "check_name=CodSpeed Macro Runners" -f filter=all \
+              --jq 'any(.check_runs[]; .app.slug == "codspeed" and .conclusion == "action_required"
+                and (.output.title // "" | test("credit")))')
+            if [ "$refused" = true ]; then
+              echo "Run $run got no machine from CodSpeed: the credit is used up."
+              available=false
+              break
+            fi
+          done <<< "$runs"
 
-          # Any other problem, such as a missing permission, must stay visible.
-          if [[ "$answer" != action_required*credit* ]]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
+          echo "available=$available" >> "$GITHUB_OUTPUT"
+          if [ "$available" = true ]; then
             exit 0
           fi
 
-          echo "available=false" >> "$GITHUB_OUTPUT"
           message="CodSpeed's monthly credit is used up: walltime benchmarks are skipped until it renews next month."
           echo "::warning title=Walltime benchmarks skipped::$message"
           {
