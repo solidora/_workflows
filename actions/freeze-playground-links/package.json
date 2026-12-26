@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Points published READMEs at the playground of their release. No dependencies; the lockfile is for the shared action tests.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}
