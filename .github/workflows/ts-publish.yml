@@ -72,9 +72,22 @@ jobs:
             exit 1
           fi
 
+      # The npm tarball already has its link frozen; JSR reads the README from the checkout.
+      - name: Point the README at the released playground
+        uses: $/actions/freeze-playground-links
+        with:
+          path: ${{ matrix.path }}
+
+      # --allow-dirty for that README; anything else changed since the checkout still stops here.
       - name: Publish ${{ matrix.path }} on JSR
         working-directory: ${{ matrix.path }}
         env:
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
-          if [ "$DRY_RUN" = true ]; then deno publish --dry-run; else deno publish; fi
+          changed=$(git status --porcelain -- ':(top)' ':(exclude)README.md')
+          if [ -n "$changed" ]; then
+            echo "::error::the checkout has changes that are not in the release: $changed"
+            exit 1
+          fi
+          if [ "$DRY_RUN" = true ]; then flags=(--dry-run); else flags=(); fi
+          deno publish --allow-dirty "${flags[@]}"

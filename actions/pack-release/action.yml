@@ -1,7 +1,8 @@
 name: Pack the release
 description: >-
-  Packs every package of release-please-config.json with `vp pm pack` from the dist folders the
-  build left (no rebuild), checks no workspace range survived, has the repository's
+  Points the READMEs' playground links at the release (actions/freeze-playground-links), packs
+  every package of release-please-config.json with `vp pm pack` from the dist folders the build
+  left (no rebuild), checks no workspace range survived, has the repository's
   verify-packages script check exactly those tarballs with the shared verify.mjs of
   actions/verify-packages, and uploads them as the run's
   "release-tarballs" artifact: what the publish and attach jobs upload, byte for byte. Each
@@ -18,6 +19,8 @@ runs:
     - name: Pack the packages
       id: pack
       shell: bash
+      env:
+        FREEZE: ${{ github.action_path }}/../freeze-playground-links/freeze.mjs
       run: |
         set -euo pipefail
         out="$RUNNER_TEMP/release-tarballs"
@@ -25,6 +28,7 @@ runs:
         for path in $(jq -r '.packages | keys[]' release-please-config.json); do
           dest="$out/$(basename "$path")"
           mkdir -p "$dest"
+          node "$FREEZE" "$path"
           (cd "$path" && vp pm pack --pack-destination "$dest" > /dev/null)
           shopt -s nullglob
           tarballs=("$dest"/*.tgz)

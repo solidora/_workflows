@@ -6,7 +6,7 @@ const readJson = async ({ github, context }, path) => {
 };
 
 // The tag release-please gives a package version (its defaults unless the config overrides them).
-const tagOf = (config, pkg, component, version) => {
+export const tagOf = (config, pkg, component, version) => {
   if (!version) return undefined;
   const option = (name, fallback) => pkg[name] ?? config[name] ?? fallback;
   const v = option("include-v-in-tag", true) ? "v" : "";

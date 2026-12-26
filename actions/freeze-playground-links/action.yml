@@ -1,0 +1,19 @@
+name: Freeze the playground links
+description: >-
+  Points the online playground link of packages' READMEs at the tag of the version being
+  released instead of main, so a published README keeps opening the playground that matches it.
+  Changes the checkout only, never commits: on GitHub the link keeps following main. A README
+  without the link stays as it is.
+
+inputs:
+  path:
+    description: The package path, e.g. packages/core.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PACKAGE_PATH: ${{ inputs.path }}
+      run: node "$GITHUB_ACTION_PATH/freeze.mjs" "$PACKAGE_PATH"
