@@ -1,0 +1,30 @@
+name: Playground packages
+description: >-
+  Lets a playground updated for the next release be checked before npm has that release. "find"
+  lists the repository's own packages the playground asks for in a version npm does not have yet.
+  "pack", run once they are built, packs them from the checkout and points the playground at the
+  tarballs, with a notice for each. Changes the checkout only.
+
+inputs:
+  mode:
+    description: find or pack.
+    required: true
+  paths:
+    description: For pack, the paths find returned.
+    required: false
+    default: "[]"
+
+outputs:
+  paths:
+    description: For find, a JSON array of package paths, e.g. ["packages/core"]; [] when npm has them all.
+    value: ${{ steps.run.outputs.paths }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        PATHS: ${{ inputs.paths }}
+      run: node "$GITHUB_ACTION_PATH/playground.mjs" "$MODE" "$PATHS"
