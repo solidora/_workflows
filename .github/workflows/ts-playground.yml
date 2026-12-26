@@ -1,6 +1,9 @@
 # Checks the repository's online playground, the playground/ folder StackBlitz opens from GitHub:
 # installs the published packages it depends on, type-checks its scripts and runs them.
 #
+# A playground updated for the next release asks for a version npm does not have yet. That package is
+# then built from the checkout, and a notice says so: the check stays about the playground's code.
+#
 # Fails when the playground is broken. A published solidora version outside the range the playground
 # asks for is only a warning: the playground can't follow a release before npm has it, and must not
 # block other changes until then.
@@ -20,13 +23,34 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # The major StackBlitz runs, not the repository's own Node.
+      - name: Find the packages npm does not have yet
+        id: unpublished
+        uses: $/actions/playground-packages
+        with:
+          mode: find
+
+      - name: Set up the TypeScript toolchain
+        if: steps.unpublished.outputs.paths != '[]'
+        uses: $/actions/setup-ts
+
+      - name: Build
+        if: steps.unpublished.outputs.paths != '[]'
+        run: vp run -r build
+
+      - name: Use the packages of this commit
+        if: steps.unpublished.outputs.paths != '[]'
+        uses: $/actions/playground-packages
+        with:
+          mode: pack
+          paths: ${{ steps.unpublished.outputs.paths }}
+
+      # After the toolchain, whose own Node it replaces. The major StackBlitz runs, not the repository's own Node.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
       # No lockfile, like a visitor's install: the newest versions in range.
-      - name: Install the published packages
+      - name: Install the packages
         working-directory: playground
         run: npm install --no-package-lock --ignore-scripts --no-audit --no-fund
 
