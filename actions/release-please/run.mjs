@@ -1,6 +1,7 @@
-// Runs release-please like googleapis/release-please-action, with the PeerRanges plugin and
-// its gate added. Creates the GitHub releases of a merged release PR, then opens or updates the
-// release PR. With DRY_RUN=true, prints the planned release PR instead and changes nothing.
+// Runs release-please like googleapis/release-please-action, with the plugins of lib/ added: peer
+// ranges and the playground follow the release. Creates the GitHub releases of a merged release PR,
+// then opens or updates the release PR. With DRY_RUN=true, prints the planned release PR instead
+// and changes nothing.
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, TARGET_BRANCH, GITHUB_OUTPUT (optional), DRY_RUN.
 
@@ -8,6 +9,7 @@ import { appendFileSync } from "node:fs";
 import releasePlease from "release-please";
 import { configFileFor } from "./lib/graph.mjs";
 import { PeerRanges, PeerRangesGate } from "./lib/peer-ranges.mjs";
+import { PlaygroundVersions } from "./lib/playground.mjs";
 
 const { GitHub, Manifest, VERSION } = releasePlease;
 const MANIFEST_FILE = ".release-please-manifest.json";
@@ -34,6 +36,7 @@ const load = async () => {
   manifest.plugins.push(
     new PeerRanges(github, branch, manifest.repositoryConfig, options),
     new PeerRangesGate(github, branch, manifest.repositoryConfig, options),
+    new PlaygroundVersions(github, branch, manifest.repositoryConfig, options),
   );
   return manifest;
 };
