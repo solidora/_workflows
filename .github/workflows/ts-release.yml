@@ -6,9 +6,12 @@
 # npm trusted publishing checks the CALLING workflow's file name, so that stays the provider's
 # release workflow.
 #
+# A release waits until every other workflow the pushed commit started has passed. When one did not,
+# nothing is tagged or published. A rescue (`paths`) does not wait: its release exists already.
+#
 # Conventions instead of inputs: release-please-config.hotfix.json on hotfix/** branches,
-# release-please-config.json otherwise; .release-please-manifest.json; an optional root
-# package.json script `post-release` for repo-specific updates after a release.
+# release-please-config.json otherwise; .release-please-manifest.json; push.yml as the caller's CI;
+# an optional root package.json script `post-release` for repo-specific updates after a release.
 
 name: Release (TypeScript)
 
