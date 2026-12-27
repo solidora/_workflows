@@ -2,8 +2,8 @@ name: Mutation testing
 description: >-
   Runs the repo's own fallow mutation testing (a "mutation" vp task writing
   reports/mutation/fallow.json) with a results cache, updates the mutation score badge on pushes
-  to main, and fails when the score is below 90%. Only main writes the cache; every other run
-  restores main's latest results.
+  to main, and fails when the score is below 90%. A branch starts from its own latest results, or
+  else from main's, and main starts from those of the pull request it just merged.
 
 inputs:
   badge-prefix:
@@ -36,6 +36,16 @@ runs:
           .fallow/mutation/dry-runs.json
         key: mutation-results-${{ github.sha }}
         restore-keys: mutation-results-
+
+    # main can't read the cache of a branch, so a merge takes the results its pull request left as
+    # an artifact. Only a shortcut: without them, main goes on with its own.
+    # An artifact from a fork is refused, as anyone could have written it.
+    - name: Take the results of the merged pull request
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/take-merged-results.sh"
 
     # fallow computes its own test timeout, of 5 seconds or more, and has no setting for it: only a
     # setup file can lower it. The repo's config is extended from .fallow, which is git-ignored.
@@ -75,17 +85,33 @@ runs:
       shell: bash
       run: vp run mutation --retry-scope covering --runner-config .fallow/mutation.config.ts
 
-    # Only main writes the mutation cache: a pull_request cache is scoped to its merge ref,
-    # so nothing else could read it. Caches are immutable, hence one key per commit.
+    # Every branch saves its own: a restore looks at the caches of the branch first, then at main's.
+    # Caches are immutable, hence one key per commit.
     # .github/workflows/cache-keepalive.yml restores the same prefix and paths: keep them in sync.
     - name: Save mutation results
-      if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+      if: ${{ !cancelled() }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           .fallow/mutation/results.json
           .fallow/mutation/dry-runs.json
         key: mutation-results-${{ github.sha }}
+
+    # For main, once the pull request is merged (see take-merged-results.sh).
+    - name: Hand the results over to main
+      if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: mutation-results
+        path: |
+          .fallow/mutation/results.json
+          .fallow/mutation/dry-runs.json
+        # .fallow is a hidden folder.
+        include-hidden-files: true
+        if-no-files-found: ignore
+        overwrite: true
+        retention-days: 30
+
     - name: Extract mutation score
       id: mutation-score
       shell: bash
