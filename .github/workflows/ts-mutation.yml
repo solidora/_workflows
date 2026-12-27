@@ -23,6 +23,11 @@ on:
         required: false
         type: string
         default: ""
+      test-timeout:
+        description: Milliseconds a test may take. Raise it when a test needs longer.
+        required: false
+        type: number
+        default: 1000
     secrets:
       gist-token:
         description: Token allowed to write the gist.
@@ -55,3 +60,4 @@ jobs:
           badge-prefix: ${{ inputs.badge-prefix }}
           gist-id: ${{ inputs.gist-id }}
           gist-token: ${{ secrets.gist-token }}
+          test-timeout: ${{ inputs.test-timeout }}

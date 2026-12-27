@@ -15,6 +15,12 @@ inputs:
   gist-token:
     description: Token allowed to write the gist.
     required: true
+  test-timeout:
+    description: >-
+      Milliseconds a test may take. A mutant that makes a test wait forever costs this much time
+      per test, so keep it just above the slowest test.
+    required: false
+    default: "1000"
 outputs:
   mutation-score:
     description: Mutation score in percent.
@@ -31,9 +37,43 @@ runs:
         key: mutation-results-${{ github.sha }}
         restore-keys: mutation-results-
 
+    # fallow computes its own test timeout, of 5 seconds or more, and has no setting for it: only a
+    # setup file can lower it. The repo's config is extended from .fallow, which is git-ignored.
+    - name: Limit the time of a test
+      shell: bash
+      env:
+        TEST_TIMEOUT: ${{ inputs.test-timeout }}
+      run: |
+        if ! [[ "$TEST_TIMEOUT" =~ ^[1-9][0-9]*$ ]]; then
+          echo "::error::test-timeout must be a number of milliseconds, got \"$TEST_TIMEOUT\"."
+          exit 1
+        fi
+        mkdir -p .fallow
+        echo '*' > .fallow/.gitignore
+        cat > .fallow/mutation.setup.ts <<EOF
+        import { vi } from "vite-plus/test";
+
+        vi.setConfig({ testTimeout: $TEST_TIMEOUT });
+        EOF
+        cat > .fallow/mutation.config.ts <<'EOF'
+        import { fileURLToPath } from "node:url";
+        import { mergeConfig } from "vite-plus";
+        import config from "../vite.config.ts";
+
+        const pathOf = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+        export default mergeConfig(config, {
+          root: pathOf(".."),
+          test: { setupFiles: [pathOf("mutation.setup.ts")] },
+        });
+        EOF
+
     # fallow refuses a worktree with untracked files: the restored build is git-ignored.
-    - shell: bash
-      run: vp run mutation
+    # It runs survivors and timeouts again to confirm them: "covering" keeps that to the tests that
+    # reach the mutant, where the default runs their whole files.
+    - name: Run the mutation tests
+      shell: bash
+      run: vp run mutation --retry-scope covering --runner-config .fallow/mutation.config.ts
 
     # Only main writes the mutation cache: a pull_request cache is scoped to its merge ref,
     # so nothing else could read it. Caches are immutable, hence one key per commit.
