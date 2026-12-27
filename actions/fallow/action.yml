@@ -38,9 +38,10 @@ runs:
         report="$RUNNER_TEMP/crap.json"
         vp exec fallow health --coverage "$COVERAGE" --max-crap 0.01 --complexity --report-only --format json --output-file "$report"
         MAX_CRAP=$(node -e "
+          // fallow 4 moved the score under details; repos still on fallow 3 have it on the finding.
           const scores = require(process.argv[1]).findings
-            .filter(finding => finding.crap != null)
-            .map(finding => finding.crap);
+            .map(finding => finding.details?.crap ?? finding.crap)
+            .filter(crap => crap != null);
           if (scores.length === 0) throw new Error('fallow reported no CRAP score');
           console.log(Math.max(...scores).toFixed(1));
         " "$report")
