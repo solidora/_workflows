@@ -10,7 +10,8 @@
 #
 # Expects a Vite+ monorepo (see actions/setup-ts). The caller also needs `workflow_dispatch`:
 # CodSpeed uses it to measure past commits, and it is how to ask for a machine again after an
-# upgrade.
+# upgrade. The calling job grants `contents`, `actions` and `checks: read`, and `id-token: write`,
+# even without walltime benchmarks: GitHub checks the permissions of skipped jobs too.
 
 name: Benchmarks (TypeScript)
 
@@ -27,6 +28,17 @@ on:
         required: false
         default: ""
         type: string
+      prepare:
+        description: Shell command run before the benchmarks, unmeasured (e.g. a build). Empty for none.
+        required: false
+        default: ""
+        type: string
+
+# A newer push to a pull request cancels the previous run. On main, each commit has its own group
+# instead: a release waits for this workflow too (see ts-push.yml).
+concurrency:
+  group: benchmarks-${{ github.ref }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -45,6 +57,12 @@ jobs:
 
       - name: Set up the TypeScript toolchain
         uses: $/actions/setup-ts
+
+      - name: Prepare the benchmarks
+        if: inputs.prepare != ''
+        env:
+          PREPARE: ${{ inputs.prepare }}
+        run: bash -c "$PREPARE"
 
       - uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
@@ -138,6 +156,12 @@ jobs:
 
       - name: Set up the TypeScript toolchain
         uses: $/actions/setup-ts
+
+      - name: Prepare the benchmarks
+        if: inputs.prepare != ''
+        env:
+          PREPARE: ${{ inputs.prepare }}
+        run: bash -c "$PREPARE"
 
       - uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
