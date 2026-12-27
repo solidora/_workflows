@@ -1,6 +1,6 @@
 # Mutation testing with fallow, on the built packages of the caller's build job (ts-build.yml),
-# with a results cache that only main writes. Updates the mutation score badge on pushes to main,
-# and fails when the score is below 90%.
+# with a results cache, which main fills from the pull request it merges. Updates the mutation score
+# badge on pushes to main, and fails when the score is below 90%.
 # Needs no test reports: fallow runs the tests against each mutant itself.
 
 name: Mutation testing (TypeScript)
@@ -23,13 +23,18 @@ on:
         required: false
         type: string
         default: ""
+      test-timeout:
+        description: Milliseconds a test may take. Raise it when a test needs longer.
+        required: false
+        type: number
+        default: 1000
     secrets:
       gist-token:
         description: Token allowed to write the gist.
         required: true
 
-permissions:
-  contents: read
+# No permissions here, so that the job has those of its caller: reading the results of a merged pull
+# request may need `actions: read`. Asking for it here would break every caller that doesn't grant it.
 
 jobs:
   mutation:
@@ -55,3 +60,4 @@ jobs:
           badge-prefix: ${{ inputs.badge-prefix }}
           gist-id: ${{ inputs.gist-id }}
           gist-token: ${{ secrets.gist-token }}
+          test-timeout: ${{ inputs.test-timeout }}

@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Runs the tests of take-merged-results.sh, which needs no library.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}
