@@ -4,9 +4,10 @@
 // release-please's own node-workspace plugin patch-releases every dependent on any release of a
 // workspace package, devDependencies (workspace:*) included, and pins ranges to the exact new
 // version. PeerRanges only acts when a release takes a package outside a dependent's
-// peerDependencies range: that dependent gets the range ^N.M.0 of the new version, a patch
-// release and a changelog line, all inside the same release PR. PeerRangesGate then checks the
-// planned PR before release-please touches GitHub.
+// peerDependencies range: that dependent gets the range ^N.M.0 of the new version, a breaking
+// release and its changelog lines, all inside the same release PR. Breaking, because it drops the
+// old peer: a patch would reach projects that still use it, and npm refuses to install the two.
+// PeerRangesGate then checks the planned PR before release-please touches GitHub.
 //
 // Both run before release-please's merge step (the runner adds them before building), on the
 // per-package candidates.
@@ -24,6 +25,11 @@ import { readWorkspace } from "./graph.mjs";
 export function rangeFor(version) {
   const { major, minor, patch } = semver.parse(version);
   return major === 0 && minor === 0 ? `^0.0.${patch}` : `^${major}.${minor}.0`;
+}
+
+/** The next breaking version: a minor before 1.0.0 (bump-minor-pre-major), a major after. */
+export function breakingVersion(version) {
+  return semver.inc(version, semver.major(version) === 0 ? "minor" : "major");
 }
 
 const manifestUpdateOf = (candidate) =>
@@ -52,15 +58,20 @@ export class PeerRangeUpdater {
 
 /**
  * Every peer range change the release needs: path -> { peer name: new range }.
- * `nextVersion(path)` gives a package's version after the release; a dependent that this
- * function adds to the release is assumed to take a patch bump.
+ * `nextVersionOf(path)` gives the version release-please planned for a package, if any. A dependent
+ * whose range moves takes at least a breaking bump, unless `isReleased(path)` says that no release
+ * of it exists: its first one breaks nobody.
  */
-export function plannedPeerRanges(workspace, nextVersionOf) {
+export function plannedPeerRanges(workspace, nextVersionOf, isReleased = () => true) {
   const pathByName = new Map([...workspace.values()].map((pkg) => [pkg.name, pkg.path]));
   const ranges = new Map();
-  const added = new Set();
-  const nextVersion = (path) =>
-    nextVersionOf(path) ?? (added.has(path) ? semver.inc(workspace.get(path).version, "patch") : workspace.get(path).version);
+  const nextVersion = (path) => {
+    const { version } = workspace.get(path);
+    const planned = nextVersionOf(path) ?? version;
+    if (!ranges.has(path) || !isReleased(path)) return planned;
+    const breaking = breakingVersion(version);
+    return semver.gt(planned, breaking) ? planned : breaking;
+  };
   let changed = true;
   while (changed) {
     changed = false;
@@ -72,12 +83,11 @@ export function plannedPeerRanges(workspace, nextVersionOf) {
         const version = nextVersion(peerPath);
         if (semver.satisfies(version, range)) continue;
         ranges.set(pkg.path, { ...ranges.get(pkg.path), [peer]: rangeFor(version) });
-        if (!nextVersionOf(pkg.path)) added.add(pkg.path);
         changed = true;
       }
     }
   }
-  return { ranges, added };
+  return { ranges, nextVersion };
 }
 
 const describe = (ranges) =>
@@ -94,6 +104,7 @@ export class PeerRanges extends ManifestPlugin {
 
   async preconfigure(strategiesByPath, commitsByPath, releasesByPath) {
     this.strategiesByPath = strategiesByPath;
+    this.commitsByPath = commitsByPath;
     this.releasesByPath = releasesByPath;
     return strategiesByPath;
   }
@@ -101,35 +112,42 @@ export class PeerRanges extends ManifestPlugin {
   async run(candidates) {
     const workspace = readWorkspace(this.options.root, nodePaths(this.repositoryConfig));
     const byPath = new Map(candidates.map((candidate) => [candidate.path, candidate]));
-    const { ranges, added } = plannedPeerRanges(workspace, (path) => byPath.get(path)?.pullRequest.version?.toString());
-    const result = [...candidates];
+    const isReleased = (path) => this.releasesByPath[path] !== undefined;
+    const { ranges, nextVersion } = plannedPeerRanges(
+      workspace,
+      (path) => byPath.get(path)?.pullRequest.version?.toString(),
+      isReleased,
+    );
     for (const [path, pathRanges] of ranges) {
-      const message = `accept ${describe(pathRanges)} as peer ${Object.keys(pathRanges).length > 1 ? "dependencies" : "dependency"}`;
-      let candidate = byPath.get(path);
-      if (added.has(path)) {
-        candidate = await this.#newCandidate(path, `fix: ${message}`);
-        const expected = semver.inc(workspace.get(path).version, "patch");
-        if (candidate.pullRequest.version?.toString() !== expected) {
-          throw new Error(`${path} was expected to take a patch release (${expected}), release-please planned ${candidate.pullRequest.version}`);
-        }
-        result.push(candidate);
-      } else {
-        this.#addNote(candidate, message);
+      if (isReleased(path) || !byPath.has(path)) {
+        byPath.set(path, await this.#breakingCandidate(path, describe(pathRanges), byPath.get(path)));
+      }
+      const candidate = byPath.get(path);
+      const version = candidate.pullRequest.version?.toString();
+      if (isReleased(path) && version !== nextVersion(path)) {
+        throw new Error(`${path} was expected to take a breaking release (${nextVersion(path)}), release-please planned ${version}`);
       }
       const update = manifestUpdateOf(candidate);
       if (!update) throw new Error(`release-please planned no package.json update for ${path}`);
       update.updater = new CompositeUpdater(update.updater, new PeerRangeUpdater(pathRanges));
-      this.logger.info(`${path}: ${message}`);
+      this.logger.info(`${path}: requires ${describe(pathRanges)}`);
     }
-    return result;
+    return [...byPath.values()];
   }
 
-  async #newCandidate(path, message) {
-    const strategy = this.strategiesByPath[path];
+  /** The package's own commits, if any, plus a made-up breaking one for the new range. */
+  async #breakingCandidate(path, required, planned) {
+    const message = `fix!: require ${required} as peer dependency\n\nBREAKING CHANGE: ${required} is required: update the packages together.`;
     const commits = parseConventionalCommits([
       { sha: "peer-ranges", message, files: [joinPath(path, "package.json")] },
+      ...(this.commitsByPath[path] ?? []),
     ]);
-    const pullRequest = await strategy.buildReleasePullRequest(commits, this.releasesByPath[path], false, this.options.labels);
+    const pullRequest = await this.strategiesByPath[path].buildReleasePullRequest(
+      commits,
+      this.releasesByPath[path],
+      planned?.pullRequest.draft ?? false,
+      this.options.labels,
+    );
     if (!pullRequest?.version) throw new Error(`release-please planned no release for ${path}`);
     // The commit is made up: drop the link release-please renders to it.
     const unlink = (notes) => notes.replace(/ \(\[[^\]]*\]\([^)]*\/commit\/peer-ranges\)\)/g, "");
@@ -143,14 +161,6 @@ export class PeerRanges extends ManifestPlugin {
       updater: new ReleasePleaseManifest({ version: pullRequest.version, versionsMap: new Map([[path, pullRequest.version]]) }),
     });
     return { path, config: this.repositoryConfig[path], pullRequest };
-  }
-
-  #addNote(candidate, message) {
-    const note = `### Dependencies\n\n* ${message}`;
-    for (const update of candidate.pullRequest.updates) {
-      if (update.updater instanceof Changelog) update.updater.changelogEntry += `\n\n${note}`;
-    }
-    for (const data of candidate.pullRequest.body.releaseData) data.notes = `${data.notes}\n\n${note}`;
   }
 }
 
