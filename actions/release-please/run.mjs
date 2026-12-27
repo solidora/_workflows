@@ -1,12 +1,14 @@
 // Runs release-please like googleapis/release-please-action, with the plugins of lib/ added: peer
-// ranges and the playground follow the release. Creates the GitHub releases of a merged release PR,
-// then opens or updates the release PR. With DRY_RUN=true, prints the planned release PR instead
-// and changes nothing.
+// ranges and the playground follow the release. Creates the GitHub releases of a merged release PR
+// once CI passed on this commit, then opens or updates the release PR. With DRY_RUN=true, prints the
+// planned release PR instead and changes nothing.
 //
-// Env: GITHUB_TOKEN, GITHUB_REPOSITORY, TARGET_BRANCH, GITHUB_OUTPUT (optional), DRY_RUN.
+// Env: GITHUB_TOKEN, GITHUB_REPOSITORY, TARGET_BRANCH, GITHUB_OUTPUT (optional), DRY_RUN, and the
+// GITHUB_API_URL, GITHUB_SHA and GITHUB_WORKFLOW_REF every workflow run has.
 
 import { appendFileSync } from "node:fs";
 import releasePlease from "release-please";
+import { pushRuns, waitForCi } from "./lib/ci.mjs";
 import { configFileFor } from "./lib/graph.mjs";
 import { PeerRanges, PeerRangesGate } from "./lib/peer-ranges.mjs";
 import { PlaygroundVersions } from "./lib/playground.mjs";
@@ -47,6 +49,15 @@ if (dryRun) {
     for (const update of pullRequest.updates) console.log(`- ${update.path}`);
   }
 } else {
+  // Only a release waits: without one, the release PR is refreshed right away.
+  if ((await (await load()).buildReleases()).length > 0) {
+    const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_SHA, GITHUB_TOKEN, GITHUB_WORKFLOW_REF } = process.env;
+    await waitForCi({
+      listRuns: () => pushRuns({ apiUrl: GITHUB_API_URL, repository: GITHUB_REPOSITORY, branch, sha: GITHUB_SHA, token: GITHUB_TOKEN }),
+      // "owner/repo/.github/workflows/release-please.yml@refs/heads/main"
+      releaseWorkflowPath: GITHUB_WORKFLOW_REF.split("@")[0].split("/").slice(2).join("/"),
+    });
+  }
   const releases = (await (await load()).createReleases()).filter(Boolean);
   output("releases_created", releases.length > 0);
   output("paths_released", JSON.stringify(releases.map((release) => release.path || ".")));
