@@ -1,0 +1,22 @@
+# Compares the TypeScript version of the pushed commit with the one every other solidora
+# TypeScript repository locks. Runs in the caller's push workflow, so its table sits in the same
+# run summary as the other push checks.
+#
+# Only ever warns: a repository moving ahead must not turn the others' checks red.
+
+name: TypeScript alignment (TypeScript)
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Compare the TypeScript versions
+        uses: $/actions/typescript-alignment

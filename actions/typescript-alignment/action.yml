@@ -1,0 +1,20 @@
+name: Compare the TypeScript versions
+description: >-
+  Compares the TypeScript version the checked-out bun.lock resolves with the one every other
+  public solidora/*-ts repository locks on its default branch, and writes a table to the job
+  summary. The highest version is the reference: when the caller is below it, one warning
+  annotation, never a failure.
+
+inputs:
+  token:
+    description: Token for the GitHub API calls (the default suffices, the repositories are public).
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: node "$GITHUB_ACTION_PATH/compare.mjs"

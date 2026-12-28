@@ -46,6 +46,7 @@ const canonical = {
   "publish-order": "Plan the publish order",
   "dependency-audit": "Audit dependencies",
   "website-status": "Report the website status",
+  "typescript-alignment": "Compare the TypeScript versions",
 };
 
 const dir = join(".github", "workflows");
