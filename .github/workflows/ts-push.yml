@@ -1,0 +1,204 @@
+# Everything a pushed commit of a TypeScript repo is checked for. The caller's push.yml runs it once
+# per push, and GitHub shows its checks on the commit's pull request too.
+#
+# The caller only owns the triggers: push to every branch, and workflow_call, so that its pull
+# request workflow can run push.yml for the branches that start no push run (see
+# ts-pull-request.yml). A release waits for push.yml to pass (actions/release-please/lib/ci.mjs), so
+# that stays its name. The calling job grants `contents: read` and `id-token: write` (Codecov).
+#
+# Expects a Vite+ monorepo with packages under packages/, the root tasks `check`,
+# `verify-packages`, `fallow` and `mutation`, and packages/test-e2e with an `e2e` task,
+# tsconfig.ts-5.2.json and tsconfig.ts-5.2.cjs.json.
+
+name: Push (TypeScript)
+
+on:
+  workflow_call:
+    inputs:
+      badge-prefix:
+        description: The badge files are named <prefix>-<badge>.json.
+        required: true
+        type: string
+      gist-id:
+        description: Gist holding the badge files.
+        required: true
+        type: string
+      prepare:
+        description: >-
+          Shell command run before the tests, for what they need beyond the build (e.g. fetching test
+          data). Empty by default.
+        required: false
+        type: string
+        default: ""
+      playground:
+        description: Whether the repository has an online playground to check.
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      gist-token:
+        description: Token allowed to write the gist.
+        required: true
+
+# A newer push to a branch or pull request makes the previous run obsolete: it is cancelled. On main
+# and hotfix/**, each commit has its own group instead, because a release waits for the checks of its
+# commit. The group name is literal: in a called workflow, github.workflow is the caller's name.
+concurrency:
+  group: push-${{ github.ref }}${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/hotfix/')) && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Its own job, so a temporary pin to an unmerged branch stays red here without hiding the rest.
+  workflow-conventions:
+    name: Workflow conventions
+    uses: $/.github/workflows/workflow-conventions.yml
+
+  lint-commits:
+    name: Commits
+    uses: $/.github/workflows/lint-commits.yml
+
+  # The whole tree from bun.lock: fails on advisories this push introduces, reports the rest.
+  dependency-audit:
+    name: Dependencies
+    uses: $/.github/workflows/ts-dependency-audit.yml
+
+  # Builds once; every job below restores its packages/*/dist instead of building again.
+  build:
+    name: Build
+    needs: lint-commits
+    uses: $/.github/workflows/ts-build.yml
+
+  check:
+    name: Check
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # Deno: each package's `check` script also dry-runs its JSR publish.
+      - name: Set up the TypeScript toolchain
+        uses: $/actions/setup-ts
+        with:
+          deno: true
+
+      # The packages type-check against each other's built types.
+      - name: Restore the build
+        uses: $/actions/restore-build
+
+      # Package metadata nothing else checks: runtime floors, release registration, badges, keywords, peers.
+      - name: Check workspace conventions
+        uses: $/actions/workspace-conventions
+
+      - run: vp run check
+
+  test:
+    name: Test
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up the TypeScript toolchain
+        uses: $/actions/setup-ts
+
+      # Some tests need the built packages, such as time-ts's tree-shaking ones.
+      - name: Restore the build
+        uses: $/actions/restore-build
+
+      - name: Prepare the tests
+        if: inputs.prepare != ''
+        env:
+          PREPARE: ${{ inputs.prepare }}
+        run: bash -c "$PREPARE"
+
+      - run: vp test --coverage
+
+      # Coverage and the JUnit report, for the fallow, Codecov and tests count badge jobs.
+      - name: Save the test reports
+        uses: $/actions/save-test-reports
+
+  fallow:
+    name: Fallow
+    needs: test
+    uses: $/.github/workflows/ts-fallow.yml
+    with:
+      badge-prefix: ${{ inputs.badge-prefix }}
+      gist-id: ${{ inputs.gist-id }}
+    secrets:
+      gist-token: ${{ secrets.gist-token }}
+
+  codecov:
+    name: Codecov
+    needs: test
+    permissions:
+      contents: read
+      # Codecov authenticates the upload through GitHub OIDC, so no CODECOV_TOKEN secret is needed.
+      id-token: write
+    uses: $/.github/workflows/upload-codecov.yml
+
+  tests-count-badge:
+    name: Tests count badge
+    needs: test
+    uses: $/.github/workflows/tests-count-badge.yml
+    with:
+      badge-prefix: ${{ inputs.badge-prefix }}
+      gist-id: ${{ inputs.gist-id }}
+    secrets:
+      gist-token: ${{ secrets.gist-token }}
+
+  mutation:
+    name: Mutation testing
+    needs: build
+    uses: $/.github/workflows/ts-mutation.yml
+    with:
+      badge-prefix: ${{ inputs.badge-prefix }}
+      gist-id: ${{ inputs.gist-id }}
+      prepare: ${{ inputs.prepare }}
+    secrets:
+      gist-token: ${{ secrets.gist-token }}
+
+  packages:
+    name: Packages
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up the TypeScript toolchain
+        uses: $/actions/setup-ts
+
+      - name: Restore the build
+        uses: $/actions/restore-build
+
+      # The test suites import the build output by path, so they never see the
+      # tarball npm would actually publish. Pack it and check it here instead.
+      - name: Verify the packages
+        uses: $/actions/verify-packages
+
+      # The e2e smoke scenarios on this Node; the floor runtimes run in the runtime-floor job.
+      - name: Run the e2e scenarios
+        working-directory: packages/test-e2e
+        run: vp run e2e
+
+      # The built types on the README minimum TypeScript (5.2), with this action's locked compiler.
+      - name: Check types on the TypeScript floor
+        uses: $/actions/typescript-floor
+        with:
+          projects: |
+            packages/test-e2e/tsconfig.ts-5.2.json
+            packages/test-e2e/tsconfig.ts-5.2.cjs.json
+
+  # The built packages on the oldest runtimes they support.
+  runtime-floor:
+    name: Runtime floor
+    needs: build
+    uses: $/.github/workflows/ts-runtime-floor.yml
+
+  # Needs no build: the playground installs the published packages, like its visitors.
+  playground:
+    name: Playground
+    if: inputs.playground
+    uses: $/.github/workflows/ts-playground.yml
