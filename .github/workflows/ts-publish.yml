@@ -84,5 +84,16 @@ jobs:
             echo "::error::the checkout has changes that are not in the release: $changed"
             exit 1
           fi
-          if [ "$DRY_RUN" = true ]; then flags=(--dry-run); else flags=(); fi
+          # npm's dry run refuses a version npm already has, Deno's never asks JSR.
+          if [ "$DRY_RUN" = true ]; then
+            release=$(jq -r '"\(.name)/\(.version)"' deno.json)
+            status=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://jsr.io/${release}_meta.json")
+            if [ "$status" != 404 ]; then
+              echo "::error::JSR must not have $release yet, but answered $status instead of 404"
+              exit 1
+            fi
+            flags=(--dry-run)
+          else
+            flags=()
+          fi
           deno publish --allow-dirty "${flags[@]}"
