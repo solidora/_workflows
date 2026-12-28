@@ -2,8 +2,8 @@ name: Run release-please
 description: >-
   Creates the GitHub releases of a merged release PR once every workflow of the pushed commit passed
   (see lib/ci.mjs), then opens or updates the release PR, with workspace peer ranges of node packages
-  kept in step (see lib/peer-ranges.mjs) and the online playground moved to the released versions
-  (see lib/playground.mjs); any release type works.
+  kept in step (see lib/peer-ranges.mjs) and the online playground moved to the released versions,
+  whose own fixes also make a release (see lib/playground.mjs); any release type works.
   Reads the checked-out branch.
   The config is release-please-config.hotfix.json on hotfix branches, release-please-config.json
   otherwise; the manifest is .release-please-manifest.json.

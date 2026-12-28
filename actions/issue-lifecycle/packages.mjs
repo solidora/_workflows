@@ -15,6 +15,11 @@ export const tagOf = (config, pkg, component, version) => {
     : `${v}${version}`;
 };
 
+// Whether a file belongs to the package at `path`. The online playground is released with the core
+// package, whose README links to it: the published link opens the playground of its own release.
+export const owns = (path, file) =>
+  path === "." || file.startsWith(`${path}/`) || (path === "packages/core" && file.startsWith("playground/"));
+
 // The release-please packages of the repository, at the commit being processed. Each package's
 // label is its folder name ("core", "adapter-dayjs"); a root package (".") owns every file.
 export async function readPackages(api) {
@@ -27,7 +32,7 @@ export async function readPackages(api) {
       label: path === "." ? (component ?? api.context.repo.repo) : path.split("/").pop(),
       title: pkg["package-name"] ?? component ?? path,
       tag: tagOf(config, pkg, component, manifest[path]),
-      owns: (file) => path === "." || file.startsWith(`${path}/`),
+      owns: (file) => owns(path, file),
     };
   });
 }

@@ -2,8 +2,8 @@ name: Issue lifecycle
 description: >-
   Keeps an issue open until its fix is released. "label" runs when a fix lands on main: it labels
   each issue the pull request or commit closes as awaiting-release plus the release-please packages
-  the fix touches, or closes it at once when the fix touches no package. "close" runs after a
-  release: it closes the awaiting-release issues whose packages were all released, linking their
+  the fix touches (playground/ counts as packages/core), or closes it at once when the fix touches
+  no package. "close" runs after a release: it closes the awaiting-release issues whose packages were all released, linking their
   GitHub releases. Packages come from release-please-config.json, so any language works. Needs
   "Auto-close issues with merged linked pull requests" turned off in the repository settings.
 
