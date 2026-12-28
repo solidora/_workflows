@@ -1,7 +1,7 @@
 // Runs release-please like googleapis/release-please-action, with the plugins of lib/ added: peer
-// ranges and the playground follow the release. Creates the GitHub releases of a merged release PR
-// once CI passed on this commit, then opens or updates the release PR. With DRY_RUN=true, prints the
-// planned release PR instead and changes nothing.
+// ranges and the playground follow the release, and a fix in the playground makes one. Creates the
+// GitHub releases of a merged release PR once CI passed on this commit, then opens or updates the
+// release PR. With DRY_RUN=true, prints the planned release PR instead and changes nothing.
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, TARGET_BRANCH, GITHUB_OUTPUT (optional), DRY_RUN, and the
 // GITHUB_API_URL, GITHUB_SHA and GITHUB_WORKFLOW_REF every workflow run has.
@@ -11,7 +11,7 @@ import releasePlease from "release-please";
 import { pushRuns, waitForCi } from "./lib/ci.mjs";
 import { configFileFor } from "./lib/graph.mjs";
 import { PeerRanges, PeerRangesGate } from "./lib/peer-ranges.mjs";
-import { PlaygroundVersions } from "./lib/playground.mjs";
+import { countPlaygroundCommits, PlaygroundVersions } from "./lib/playground.mjs";
 
 const { GitHub, Manifest, VERSION } = releasePlease;
 const MANIFEST_FILE = ".release-please-manifest.json";
@@ -31,6 +31,7 @@ function output(key, value) {
 
 console.log(`release-please ${VERSION} on ${owner}/${repo}@${branch} with ${configFile}`);
 const github = await GitHub.create({ owner, repo, token: process.env.GITHUB_TOKEN, defaultBranch: branch });
+countPlaygroundCommits(github);
 const load = async () => {
   const manifest = await Manifest.fromManifest(github, branch, configFile, MANIFEST_FILE);
   const options = { root: process.cwd(), manifestPath: MANIFEST_FILE, labels: manifest.labels };

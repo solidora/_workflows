@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ManifestPlugin } from "release-please/build/src/plugin.js";
 import { jsonStringify } from "release-please/build/src/util/json-stringify.js";
+import { owns } from "../../issue-lifecycle/packages.mjs";
 import { readWorkspace } from "./graph.mjs";
 
 const PLAYGROUND = "playground/package.json";
@@ -46,4 +47,19 @@ export class PlaygroundVersions extends ManifestPlugin {
     }
     return candidates;
   }
+}
+
+/**
+ * Makes release-please count the commits of the playground as commits of the package it is released
+ * with. By itself it only looks at each package's folder, so a fix in the playground would never
+ * reach the published link.
+ */
+export function countPlaygroundCommits(github, path = "packages/core") {
+  const iterate = github.mergeCommitIterator.bind(github);
+  github.mergeCommitIterator = async function* (...args) {
+    for await (const commit of iterate(...args)) {
+      const inPackage = commit.files?.some((file) => file.startsWith("playground/") && owns(path, file));
+      yield inPackage ? { ...commit, files: [...commit.files, `${path}/playground`] } : commit;
+    }
+  };
 }

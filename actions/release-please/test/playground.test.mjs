@@ -6,7 +6,7 @@ import { Merge } from "release-please/build/src/plugins/merge.js";
 import { PullRequestBody } from "release-please/build/src/util/pull-request-body.js";
 import { PullRequestTitle } from "release-please/build/src/util/pull-request-title.js";
 import { Version } from "release-please/build/src/version.js";
-import { PlaygroundVersions } from "../lib/playground.mjs";
+import { countPlaygroundCommits, PlaygroundVersions } from "../lib/playground.mjs";
 import { fakeGitHub, workspace } from "./fixture.mjs";
 
 const packages = {
@@ -62,4 +62,28 @@ test("a repository without a playground, or a package of another release type, c
   assert.equal(await playgroundAfter(workspace(packages).root, [candidate("packages/core", "0.3.0")]), undefined);
   const { root } = workspace({ ...packages, playground });
   assert.equal(await playgroundAfter(root, [candidate("crates/time", "0.3.0", "rust")]), undefined);
+});
+
+test("a commit of the playground counts as one of the package it is released with", async () => {
+  const commits = [
+    { sha: "1", files: ["playground/package.json", "README.md"] },
+    { sha: "2", files: ["packages/addon/src/index.ts"] },
+    { sha: "3", files: ["docs/playground/notes.md"] },
+    { sha: "4" },
+  ];
+  const calls = [];
+  const github = {
+    async *mergeCommitIterator(...args) {
+      calls.push(args);
+      yield* commits;
+    },
+  };
+  countPlaygroundCommits(github);
+  const seen = [];
+  for await (const commit of github.mergeCommitIterator("main", { maxResults: 5 })) seen.push(commit);
+  assert.deepEqual(seen, [
+    { sha: "1", files: ["playground/package.json", "README.md", "packages/core/playground"] },
+    ...commits.slice(1),
+  ]);
+  assert.deepEqual(calls, [["main", { maxResults: 5 }]]);
 });
