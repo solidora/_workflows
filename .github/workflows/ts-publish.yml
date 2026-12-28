@@ -2,12 +2,10 @@
 #
 # npm gets the exact tarball the caller's pack job verified (actions/pack-release, artifact
 # "release-tarballs"), so nothing is built or packed again here; JSR publishes the package's
-# sources, which it always did. Both are live at once, nobody approves them: whatever must stop a
-# release has to stop it before this workflow. npm runs first: when it fails, the job stops before
-# JSR. When only JSR failed, running the publish again skips npm, which has that tarball already.
-# The caller grants the permissions: `id-token: write` to publish (npm trusted publishing and JSR
-# both use OIDC). npm checks the CALLING workflow's file name against the trusted publisher, so
-# that stays the provider's release workflow; the trusted publisher must allow `npm publish`.
+# sources, which it always did. npm runs first: when it fails, the job stops before JSR. The
+# caller grants the permissions: `id-token: write` to publish (npm trusted publishing and JSR both
+# use OIDC). npm checks the CALLING workflow's file name against the trusted publisher, so that
+# stays the provider's release workflow.
 
 name: Publish packages (TypeScript)
 
@@ -66,33 +64,8 @@ jobs:
             echo "::error::expected one packed tarball for $PACKAGE_PATH, found ${#tarballs[@]}"
             exit 1
           fi
-          tarball=${tarballs[0]}
-          manifest=$(tar -xzOf "$tarball" package/package.json)
-          name=$(jq -r .name <<<"$manifest")
-          version=$(jq -r .version <<<"$manifest")
-
-          # npm refuses a version it already has: skip it when it is this very tarball.
-          found="$RUNNER_TEMP/npm-version.json"
-          status=$(curl -sS --retry 3 -o "$found" -w '%{http_code}' "https://registry.npmjs.org/${name/\//%2f}/$version")
-          case "$status" in
-            404) ;;
-            200)
-              integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | base64 -w0)"
-              if [ "$(jq -r .dist.integrity "$found")" != "$integrity" ]; then
-                echo "::error::npm already has $name@$version with other content than this release's tarball"
-                exit 1
-              fi
-              echo "npm already has this tarball as $name@$version, nothing to publish."
-              exit 0
-              ;;
-            *)
-              echo "::error::npm answered $status when asked for $name@$version"
-              exit 1
-              ;;
-          esac
-
           if [ "$DRY_RUN" = true ]; then flags=(--dry-run); else flags=(--provenance); fi
-          npm publish "$tarball" "${flags[@]}"
+          npm publish "${tarballs[0]}" "${flags[@]}"
 
       # The npm tarball already has its link frozen; JSR reads the README from the checkout.
       - name: Point the README at the released playground
