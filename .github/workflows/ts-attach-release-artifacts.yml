@@ -1,9 +1,9 @@
 # Attaches each released TypeScript package's .tgz to its GitHub release.
 #
 # The attached tarball is what the docs site builds the API reference from, so a release is
-# documented from what it actually ships, without waiting for npm (staged, approved by hand) or
-# JSR. It is the very tarball published to npm: the caller's pack job (actions/pack-release)
-# packed and verified it, and shared it as the "release-tarballs" artifact.
+# documented from what it actually ships, without waiting for npm or JSR. It is the very tarball
+# published to npm: the caller's pack job (actions/pack-release) packed and verified it, and shared
+# it as the "release-tarballs" artifact.
 #
 # Expects a release per package tagged `<component><tag-separator>v<version>`, read from
 # release-please-config.json. Run it after the release commit is tagged, on that commit.

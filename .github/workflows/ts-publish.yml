@@ -1,11 +1,11 @@
-# Publishes TypeScript packages to npm (staged) and JSR, or dry-runs that publish.
+# Publishes TypeScript packages to npm and JSR, or dry-runs that publish.
 #
 # npm gets the exact tarball the caller's pack job verified (actions/pack-release, artifact
 # "release-tarballs"), so nothing is built or packed again here; JSR publishes the package's
-# sources, which it always did. npm runs first: when it fails, the job stops before JSR, and a
-# staged npm version can still be rejected. The caller grants the permissions: `id-token: write`
-# to publish (npm trusted publishing and JSR both use OIDC). npm checks the CALLING workflow's file
-# name against the trusted publisher, so that stays the provider's release workflow.
+# sources, which it always did. npm runs first: when it fails, the job stops before JSR. The
+# caller grants the permissions: `id-token: write` to publish (npm trusted publishing and JSR both
+# use OIDC). npm checks the CALLING workflow's file name against the trusted publisher, so that
+# stays the provider's release workflow.
 
 name: Publish packages (TypeScript)
 
@@ -49,11 +49,10 @@ jobs:
           name: release-tarballs
           path: ${{ runner.temp }}/release-tarballs
 
-      # Called directly, not through `vp run`: no task cache, so npm sees the whole environment,
-      # OIDC token included. From the repository root: outside a project, vp assumes pnpm, skips
-      # staging and still exits 0, so the step also requires npm's "(staged)" line, which a real
-      # stage prints as "(staged with id <id>)".
-      - name: Stage ${{ matrix.path }} on npm
+      # npm itself, not `vp pm publish`: that one runs bun's publish here, which has no --provenance.
+      # Not through `vp run` either: no task cache, so npm sees the whole environment, OIDC token
+      # included.
+      - name: Publish ${{ matrix.path }} on npm
         env:
           PACKAGE_PATH: ${{ matrix.path }}
           DRY_RUN: ${{ inputs.dry-run }}
@@ -66,11 +65,7 @@ jobs:
             exit 1
           fi
           if [ "$DRY_RUN" = true ]; then flags=(--dry-run); else flags=(--provenance); fi
-          vp pm stage publish "${tarballs[0]}" "${flags[@]}" 2>&1 | tee "$RUNNER_TEMP/npm-stage.log"
-          if ! grep -qE ' \(staged( with id [^)]+)?\)$' "$RUNNER_TEMP/npm-stage.log"; then
-            echo "::error::npm did not report ${tarballs[0]} as staged"
-            exit 1
-          fi
+          npm publish "${tarballs[0]}" "${flags[@]}"
 
       # The npm tarball already has its link frozen; JSR reads the README from the checkout.
       - name: Point the README at the released playground
@@ -89,5 +84,16 @@ jobs:
             echo "::error::the checkout has changes that are not in the release: $changed"
             exit 1
           fi
-          if [ "$DRY_RUN" = true ]; then flags=(--dry-run); else flags=(); fi
+          # npm's dry run refuses a version npm already has, Deno's never asks JSR.
+          if [ "$DRY_RUN" = true ]; then
+            release=$(jq -r '"\(.name)/\(.version)"' deno.json)
+            status=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://jsr.io/${release}_meta.json")
+            if [ "$status" != 404 ]; then
+              echo "::error::JSR must not have $release yet, but answered $status instead of 404"
+              exit 1
+            fi
+            flags=(--dry-run)
+          else
+            flags=()
+          fi
           deno publish --allow-dirty "${flags[@]}"
