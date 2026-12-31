@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Checks the workspace metadata that every solidora TypeScript repository shares. No dependencies; the lockfile is for the shared action tests.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

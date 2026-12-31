@@ -75,8 +75,8 @@ check("packages with a test/ directory type-check it", (fail) => {
 
 check("keywords name the package's subject", (fail) => {
   for (const { manifestPath, manifest } of published) {
-    // @solidora/time-adapter-dayjs -> dayjs, @solidora/time -> time: the word someone searches for.
-    const subject = manifest.name.split("/")[1].replace(/^[a-z0-9]+-(?:adapter|addon)-/, "");
+    // @solidora/web-page-addon-compat -> compat, @solidora/web-page -> web-page: the word someone searches for.
+    const subject = manifest.name.split("/")[1].replace(/^[a-z0-9-]+?-(?:adapter|addon)-/, "");
     if (!manifest.keywords?.includes(subject)) fail(manifestPath, `keywords lack "${subject}"`);
   }
 });
